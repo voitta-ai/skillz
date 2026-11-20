@@ -1476,6 +1476,15 @@
         "codex"
       ],
       "summary": "Trace every failing test in a repository that nothing ran to the commit that broke it: find the commit that added the test and the first commit where it passed, run git bisect with --no-checkout in a spare worktree so a history with merges blames the right commit, give the test container each commit through git archive instead of a bind mount that can show stale files on a VM-backed Docker, run the whole test file once per commit and cache every test's status, skip a commit where the test cannot run instead of counting it as a pass or a failure, check the named commit against its parents, and classify the test as out of date or a regression."
+    },
+    {
+      "name": "llm-traffic-record-replay",
+      "path": "skills/llm-traffic-record-replay/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Build a regression check for server code that calls an OpenAI-compatible model gateway, so a change to a gate, guard, fallback or prompt shows before anyone runs a paid call: record a real run with two proxies (client to functions, functions to model), replay it with no model against a baseline taken from a frozen run, answer concurrent model requests in recorded finish order and keep connections open so no request arrives late, remove the hidden state that makes a replay differ (caches, rows sorted by a key with ties, a model request made after the response), sort each request as same, different, prompt changed or unstable, and prove the check is not vacuous with six checks that must each fail as described."
     }
   ],
   "collections": [
@@ -1664,7 +1673,8 @@
         "github-actions-multiarch-image-native-runners",
         "python-sslcontext-alpn-403",
         "guarantee-path-census",
-        "failing-test-break-commit-bisect"
+        "failing-test-break-commit-bisect",
+        "llm-traffic-record-replay"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -3692,6 +3702,19 @@
         "failing-test-break-commit-bisect"
       ],
       "summary": "Single-skill plugin: failing-test-break-commit-bisect."
+    },
+    {
+      "name": "llm-traffic-record-replay",
+      "claude_manifest": "plugins/llm-traffic-record-replay/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/llm-traffic-record-replay/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "llm-traffic-record-replay"
+      ],
+      "summary": "Single-skill plugin: llm-traffic-record-replay."
     }
   ],
   "defaults": {

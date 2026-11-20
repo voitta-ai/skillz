@@ -346,6 +346,8 @@ environments and older Codex versions.
 | [`guarantee-path-census` plugin](./plugins/guarantee-path-census/) | plugin | Claude, Codex | Single-skill plugin: guarantee-path-census |
 | [failing-test-break-commit-bisect](./skills/failing-test-break-commit-bisect/SKILL.md) | skill | Claude, Codex | Trace each failing test to the commit that broke it: when the test was written, whether it passed then, and the first commit where it fails. Bisect without checking anything out, feed each commit to the test container through git archive, cache one whole-file run per commit, skip commits where the test cannot run instead of counting them, and classify the failure as out of date or a regression. |
 | [`failing-test-break-commit-bisect` plugin](./plugins/failing-test-break-commit-bisect/) | plugin | Claude, Codex | Single-skill plugin: failing-test-break-commit-bisect |
+| [llm-traffic-record-replay](./skills/llm-traffic-record-replay/SKILL.md) | skill | Claude, Codex | Build a regression check for a backend that calls LLMs: record a real run's traffic at two boundaries, replay it with no model, and sort each request as same, different, prompt changed or unstable. Answer concurrent model requests in recorded finish order, keep connections open so no request arrives late, remove the hidden state that makes a replay differ, and prove the check is not vacuous. |
+| [`llm-traffic-record-replay` plugin](./plugins/llm-traffic-record-replay/) | plugin | Claude, Codex | Single-skill plugin: llm-traffic-record-replay |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries
