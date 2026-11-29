@@ -20,7 +20,7 @@ description: |
   degenerate-output shapes (plan-only "zero findings", quiet background-launch
   failure) to judge before posting.
 author: Claude Code
-version: 1.7.1
+version: 1.7.2
 date: 2026-10-01
 source: https://github.com/voitta-ai/skillz
 source_file: skills/codex-adversarial-pr-review/SKILL.md
@@ -431,6 +431,24 @@ Three more shapes, all seen on agent-authored PRs in bulk sweeps:
    ```bash
    jq -r 'select((.comments|length)==0) | .body' OUT/payloads/pr-*.json \
      | grep -nE "Kicking off|Next steps:|I will|Plan:" && echo "degenerate run(s) present"
+   ```
+
+   A second shape of the same failure: **zero findings, and a verdict that
+   rests on the review's own setup.** When the Codex config delegates to
+   sub-reviewers ("lanes") whose configured models the account cannot reach,
+   the run returns `needs-attention` with a summary such as "No substantive
+   defect was supported by the diff, but the required independent
+   code-reviewer and architect lanes were unavailable ... merge approval is
+   therefore not established", and a next step to rerun the lanes. That
+   verdict describes the environment, not the PR. Do not post it as a review;
+   re-run. On one docs PR the immediate re-run returned a real, valid finding
+   at 0.98. If it recurs, fix the lane models in the Codex config rather than
+   re-rolling.
+
+   ```bash
+   jq -r 'select((.comments|length)==0) | .body' OUT/payloads/pr-*.json \
+     | grep -niE "lanes? (were |was )?unavailable|models? (are |is )?inaccessible" \
+     && echo "environment-only verdict(s) present"
    ```
 
 9. **Backgrounding the wrapper can fail with no output at all.** Launching the
