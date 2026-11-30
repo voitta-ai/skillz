@@ -18,8 +18,8 @@ description: |
   Ships a working, generalized Python client (slack_client.py) that self-labels
   outgoing posts with a good-faith agent marker by default.
 author: Claude Code
-version: 1.5.0
-date: 2026-11-29
+version: 1.5.1
+date: 2026-11-30
 source: https://github.com/voitta-ai/skillz/issues/67
 source_file: skills/slack-xoxc-session-client/slack_client.py
 ---
@@ -325,6 +325,12 @@ left, so a stalled connection cannot hold the wait past `timeout=`.
   until it has been answered: the agent will not continue on its own.
 - **Replying inside an existing thread:** pass `thread=<parent ts>` as well as
   the `ts` of your own reply, or the wait reads the wrong thread.
+- **One outstanding request per thread.** The reaction checks belong to your
+  message, but the button and `quiet=` checks read the whole thread after it:
+  with two open asks to the same agent in one thread, a card or a quiet spell
+  that belongs to one ends the other's wait. Start a new thread for a second
+  concurrent ask, or rely on reactions alone there (leave `quiet=` at 0, and
+  treat a `blocked` from a button as "check which request the card is for").
 - Two calls per poll (`reactions.get`, `conversations.replies`, plus one per
   extra page of a thread past 200 replies), both Tier 3: a 15 s interval is far
   inside the rate limit.
