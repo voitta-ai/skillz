@@ -7,7 +7,10 @@ description: |
   rights, so OAuth bot/user tokens are off the table; (2) you need to read history,
   list channels, search, or post programmatically acting as the logged-in user;
   (3) you want to leave UNSENT drafts in the person's Slack for them to review
-  and send themselves (`drafts.create` / `drafts.update`); (4) a prior attempt failed because the `d` auth cookie is httpOnly and
+  and send themselves (`drafts.create` / `drafts.update`); (4) you tagged a
+  Slack agent (bot) and need to be woken when it has finished answering,
+  instead of waiting to be prompted (`wait` subcommand, run in the
+  background); (5) a prior attempt failed because the `d` auth cookie is httpOnly and
   document.cookie / JS extraction returns it empty (the wall every
   browser-automation attempt hits). Headline insight: decrypt the httpOnly
   `d` cookie straight from the browser cookie store with pycookiecheat, and scrape
@@ -15,8 +18,8 @@ description: |
   Ships a working, generalized Python client (slack_client.py) that self-labels
   outgoing posts with a good-faith agent marker by default.
 author: Claude Code
-version: 1.4.0
-date: 2026-09-17
+version: 1.5.0
+date: 2026-11-29
 source: https://github.com/voitta-ai/skillz/issues/67
 source_file: skills/slack-xoxc-session-client/slack_client.py
 ---
@@ -265,6 +268,66 @@ If the person schedules the draft from the app, it stays in `drafts.list` with
 `date_scheduled` (epoch seconds) set, and that is where to read the text that
 will go out: `chat.scheduledMessages.list` rejects a session token with
 `not_allowed_token_type`.
+
+## Asking a Slack agent and waiting for its answer
+
+A session that tags a Slack agent (a bot that answers `@mentions`) can post,
+but nothing wakes it when the agent replies: the answer sits in the thread
+until a human prompts the session again. The `wait` subcommand closes that
+loop. It polls the thread and exits when the agent's turn is over, so a
+caller started in the background is woken by the exit.
+
+Post as the human first. A bot cannot wake itself, so the mention must come
+from a person's session (this client) and never from the agent's own token
+(see `slack-agent-cannot-wake-itself`). Keep the `ts` the post returns:
+
+```bash
+ts=$(python3 slack_client.py <sub> chat.postMessage channel=C0123 \
+       text='<@U0BOTUSER> summarize the open PRs' | jq -r .ts)
+python3 slack_client.py <sub> wait channel=C0123 ts="$ts" bot=U0BOTUSER quiet=90
+```
+
+In Claude Code, run the `wait` line with `run_in_background: true`. The
+session is re-invoked when it exits and reads the JSON from its output:
+`{"status": "done"|"blocked"|"timeout", "reason": ..., "replies": [...]}`.
+
+The wait ends on the first of these, checked on every poll (`interval=15`s):
+
+| condition | status | exit |
+|---|---|---|
+| a `done=` reaction on your message (default `white_check_mark`) | `done` | 0 |
+| a `blocked=` reaction on your message | `blocked` | 3 |
+| an agent reply carrying a button to click (an approval card; link buttons don't count) | `blocked` | 3 |
+| `quiet=` seconds with no new or edited agent reply, after at least one | `done` | 0 |
+| `timeout=` seconds in total (default 1800) | `timeout` | 4 |
+| a Slack error that retrying will not fix (`channel_not_found`, `not_in_channel`, ...) | `error` | 5 |
+
+The agent's done mark wins over a button still showing on an earlier reply.
+`reactions.get` reports an emoji by its canonical name, not the alias the
+agent added it with (`raised_hand` comes back as `hand`, `thumbsup` as `+1`);
+`wait` maps the common aliases itself, but for any other emoji pass the name
+`reactions.get` shows.
+A rate limit (honouring `Retry-After`), a Slack 5xx, a non-JSON gateway reply
+or a dropped connection is retried until the deadline; a `timeout` caused by
+one names the last error in `reason`. Each HTTP request is bounded by the time
+left, so a stalled connection cannot hold the wait past `timeout=`.
+
+- **`bot=` is the agent's user id (`U…`), not its bot id (`B…`).** Read it from
+  `users.info` or a reply's `user` field. With it set, only the agent's
+  reactions and replies count; without it, a human's check mark ends the wait.
+- **Prefer a reaction signal over `quiet=`.** An agent can post an interim
+  reply and keep working, or run a slow command between replies; a quiet
+  window guesses. If you own the agent, have it mark the mention it answered
+  when the turn ends (a check mark when finished, a separate mark when parked
+  on a human). Use `quiet=` only for agents that give no such signal.
+- **`blocked` means a human has to act.** Tell the person which card is
+  waiting (the reply with `"buttons": true`), and do not start another wait
+  until it has been answered: the agent will not continue on its own.
+- **Replying inside an existing thread:** pass `thread=<parent ts>` as well as
+  the `ts` of your own reply, or the wait reads the wrong thread.
+- Two calls per poll (`reactions.get`, `conversations.replies`, plus one per
+  extra page of a thread past 200 replies), both Tier 3: a 15 s interval is far
+  inside the rate limit.
 
 ## Relationship to the interactive fallback
 
