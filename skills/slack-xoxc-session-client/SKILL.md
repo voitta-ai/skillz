@@ -310,7 +310,12 @@ agent added it with (`raised_hand` comes back as `hand`, `thumbsup` as `+1`);
 A rate limit (honouring `Retry-After`), a Slack 5xx, a non-JSON gateway reply
 or a dropped connection is retried until the deadline; a `timeout` caused by
 one names the last error in `reason`. Each HTTP request is bounded by the time
-left, so a stalled connection cannot hold the wait past `timeout=`.
+left, so a stalled connection cannot hold the wait past `timeout=`. The bound
+is per API call, not per HTTP request: a call that re-authenticates makes up to
+four requests, and each gets at least 1 s, so `wait` can overrun by roughly one
+call's worth of request timeouts. Pick `timeout=` with that slack. A done or
+blocked mark already read still counts when the deadline cuts the reply pages
+short.
 
 - **`bot=` is the agent's user id (`U…`), not its bot id (`B…`).** Read it from
   `users.info` or a reply's `user` field. With it set, only the agent's

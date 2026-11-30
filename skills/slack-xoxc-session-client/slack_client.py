@@ -329,7 +329,7 @@ def wait_for_agent(client, channel, ts, thread_ts=None, bot_user=None,
             if hasattr(client, "request_timeout"):
                 client.request_timeout = max(1.0, min(30.0, now_left))
         try:
-            marks, msgs = _poll(client, channel, ts, thread_ts, bot_user, budget)
+            marks, msgs, complete = _poll(client, channel, ts, thread_ts, bot_user, budget)
         except _Deadline:
             continue          # the top of the loop reports the timeout
         except _Transient as exc:
@@ -358,6 +358,11 @@ def wait_for_agent(client, channel, ts, thread_ts=None, bot_user=None,
             status, reason = "done", f"reaction {sorted(done_hit)[0]}"
         elif blocked_hit:
             status, reason = "blocked", f"reaction {sorted(blocked_hit)[0]}"
+        elif not complete:
+            # The deadline cut the reply pages short. A mark above stands on
+            # its own (#444 review: it must not be thrown away for that), but
+            # buttons and quiet need the whole thread; the loop reports timeout.
+            continue
         elif any(_has_buttons(m) for m in theirs):
             status, reason = "blocked", "a reply is waiting on a button click"
         elif quiet and theirs and clock() - max(_activity_ts(m) for m in theirs) >= quiet:
@@ -369,8 +374,10 @@ def wait_for_agent(client, channel, ts, thread_ts=None, bot_user=None,
 
 
 def _poll(client, channel, ts, thread_ts, bot_user, budget):
-    """One look at the thread: the marks on `ts` and every reply page.
-    `budget()` runs before each request and raises _Deadline when time is up."""
+    """One look at the thread: (marks on `ts`, reply messages, complete).
+    `budget()` runs before each request and raises _Deadline when time is up.
+    A deadline before the reactions propagates; one between reply pages
+    returns what was read with complete=False, so the marks still count."""
     budget()
     r = _checked(client.call("reactions.get", channel=channel, timestamp=ts,
                              full="true"), "reactions.get")
@@ -383,7 +390,11 @@ def _poll(client, channel, ts, thread_ts, bot_user, budget):
     msgs, cursor = [], None
     while True:
         page = {"cursor": cursor} if cursor else {}
-        budget()
+        try:
+            budget()
+        except _Deadline:
+            retval = (marks, msgs, False)
+            return retval
         h = _checked(client.call("conversations.replies", channel=channel,
                                  ts=thread_ts, oldest=ts, inclusive="false",
                                  limit="200", **page), "conversations.replies")
@@ -391,7 +402,7 @@ def _poll(client, channel, ts, thread_ts, bot_user, budget):
         cursor = (h.get("response_metadata") or {}).get("next_cursor")
         if not cursor:
             break
-    retval = (marks, msgs)
+    retval = (marks, msgs, True)
     return retval
 
 
