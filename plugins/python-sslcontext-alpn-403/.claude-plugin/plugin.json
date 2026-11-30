@@ -1,0 +1,12 @@
+{
+  "name": "python-sslcontext-alpn-403",
+  "version": "1.0.0",
+  "description": "Diagnose a 403 that Python urllib/http.client gets while curl and a browser get 200: a custom ssl.SSLContext drops ALPN http/1.1, so TLS-scoring CDN edges reject the handshake regardless of User-Agent. Same-UA A/B, ALPN isolation, one-line fix.",
+  "author": {
+    "name": "voitta-ai"
+  },
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}
