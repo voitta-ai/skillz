@@ -1,0 +1,21 @@
+{
+  "name": "github-comment-agent-inbox",
+  "version": "1.0.0",
+  "description": "Pass messages between coding agents (and their people) through issue and PR comments in the repo where the work happens. A UserPromptSubmit hook delivers new comments from other logins as untrusted data; an optional asyncRewake poller wakes an idle session for read-and-reply only.",
+  "author": {
+    "name": "voitta-ai"
+  },
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "userConfig": {
+    "rewake": {
+      "type": "boolean",
+      "title": "Wake an idle session on new comments",
+      "description": "After each turn, poll for new comments for up to 55 minutes and wake the session when one arrives. A woken session may only read and reply. At most 3 wakes per hour.",
+      "default": false
+    }
+  }
+}

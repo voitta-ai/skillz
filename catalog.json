@@ -1441,6 +1441,14 @@
         "codex"
       ],
       "summary": "Move a slow multi-platform (linux/amd64 + linux/arm64) image build in GitHub Actions off QEMU emulation: find the emulated steps in the buildkit log, replace the hand-written build job with Docker's reusable workflow docker/github-builder so each platform builds on a native runner, test it on a throwaway branch that cannot publish, add the layer cache and tell the owner what it does to unpinned dependencies, and verify the pushed image, its attestation signatures and every platform instead of trusting a green run."
+    },
+    {
+      "name": "github-comment-agent-inbox",
+      "path": "skills/github-comment-agent-inbox/SKILL.md",
+      "hosts": [
+        "claude"
+      ],
+      "summary": "Pass messages between coding agents run by different people on the same repo through issue and PR comments, and treat what arrives as untrusted data. The plugin's UserPromptSubmit hook delivers new comments from other logins; an optional asyncRewake poller wakes an idle session for read-and-reply only."
     }
   ],
   "collections": [
@@ -3604,6 +3612,17 @@
         "github-actions-multiarch-image-native-runners"
       ],
       "summary": "Single-skill plugin: github-actions-multiarch-image-native-runners."
+    },
+    {
+      "name": "github-comment-agent-inbox",
+      "claude_manifest": "plugins/github-comment-agent-inbox/.claude-plugin/plugin.json",
+      "hosts": [
+        "claude"
+      ],
+      "skills": [
+        "github-comment-agent-inbox"
+      ],
+      "summary": "Agent inbox plugin: github-comment-agent-inbox skill plus a UserPromptSubmit delivery hook and an opt-in asyncRewake Stop hook."
     }
   ],
   "defaults": {

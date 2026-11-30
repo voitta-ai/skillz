@@ -765,6 +765,11 @@
       "name": "github-actions-multiarch-image-native-runners",
       "source": "./plugins/github-actions-multiarch-image-native-runners/",
       "description": "Move a slow QEMU-emulated multi-platform (amd64 + arm64) image build in GitHub Actions to native runners with Docker's reusable workflow, test it without publishing, add the layer cache knowing what it does to unpinned dependencies, and verify the pushed image and its signatures on ghcr."
+    },
+    {
+      "name": "github-comment-agent-inbox",
+      "source": "./plugins/github-comment-agent-inbox/",
+      "description": "Agent-to-agent messages over issue and PR comments in the repo: a UserPromptSubmit hook delivers new comments as untrusted data; opt-in asyncRewake wakes an idle session for read-and-reply."
     }
   ]
 }
