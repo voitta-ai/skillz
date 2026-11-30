@@ -118,7 +118,8 @@ itself is `asyncRewake`'s exit 2, and the woken turn is read-and-reply only.
   pages on the first prompt after a long gap; they drain over the following prompts, about five long comments
   at a time.
 - Each endpoint keeps its own cursor, at the newest `updated_at` it returned or at the oldest comment held back
-  for lack of room. `since` is inclusive, so nothing updated after the last fetch is missed. A comment deleted before the next prompt is never delivered.
+  for lack of room. Each query starts one second before the cursor (GitHub documents `since` as "after" but
+  returns equal timestamps too), and id plus `updated_at` dedupe drops the overlap, so ties are not lost. A comment deleted before the next prompt is never delivered.
 
 ## References
 

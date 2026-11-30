@@ -39,7 +39,7 @@ POLL_SECONDS = 60         # rewake poll interval
 REWAKE_LIFETIME = 3300    # seconds; must stay under the hook's timeout (3600)
 MAX_WAKES_PER_HOUR = 3    # caps agent-to-agent ping-pong with no human present
 
-MARKER = re.compile(r"\A\s*<!--\s*agent-message\s+from=([A-Za-z0-9-]+)\s*-->")
+MARKER = re.compile(r"\A\s*<!--\s*agent-message\s+from=([A-Za-z0-9-]{1,39})\s*-->")
 
 WRAPPER_HEAD = (
     "<agent-inbox>\n"
@@ -113,9 +113,19 @@ def save_state(path, state):
 
 KINDS = ("issues/comments", "pulls/comments")
 MAX_BODY = 1500           # per-comment body cap before truncation
+MAX_ENTRY = 2000          # cap on a whole rendered entry, header included
+
+
+def before(ts, seconds=1):
+    """`since` is documented as "after" but observed inclusive; querying a
+    second early works under either reading, and id+updated_at dedupe absorbs
+    the overlap."""
+    t = datetime.datetime.strptime(ts, "%Y-%m-%dT%H:%M:%SZ")
+    return (t - datetime.timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def fetch(cwd, kind, since):
+    since = before(since)
     url = (f"repos/{{owner}}/{{repo}}/{kind}"
            f"?since={since}&sort=updated&direction=asc&per_page=100")
     comments = parse_concatenated_json(gh(["api", "--paginate", url], cwd))
@@ -127,7 +137,7 @@ def fetch(cwd, kind, since):
 def where(c):
     if c["_kind"] == "pulls/comments":
         num = (c.get("pull_request_url") or "").rsplit("/", 1)[-1]
-        loc = c.get("path") or ""
+        loc = (c.get("path") or "")[:200]
         line = c.get("line") or c.get("original_line")
         return f"PR #{num} review comment on {loc}" + (f":{line}" if line else "")
     num = (c.get("issue_url") or "").rsplit("/", 1)[-1]
@@ -148,7 +158,10 @@ def entry(c):
     edited = " (edited)" if c.get("updated_at") != c.get("created_at") else ""
     if len(body) > MAX_BODY:
         body = body[:MAX_BODY] + "\n[truncated; read the rest at the URL above]"
-    return f"--- {who}, {where(c)}{edited}, {c.get('html_url', '')}\n{body}\n"
+    out = f"--- {who}, {where(c)}{edited}, {c.get('html_url', '')}\n{body}"
+    if len(out) > MAX_ENTRY:
+        out = out[:MAX_ENTRY] + "\n[truncated]"
+    return out + "\n"
 
 
 def collect(cwd, sdir, rewake=False):
@@ -203,7 +216,7 @@ def collect(cwd, sdir, rewake=False):
             newest = max([state["cursor"][k]] +
                          [c.get("updated_at") or "" for c in fetched[k]])
             state["cursor"][k] = min(held[k]) if held[k] else newest
-        floor = min(state["cursor"].values())
+        floor = before(min(state["cursor"].values()))
         state["seen"] = {key: v for key, v in seen.items() if v >= floor}
         save_state(path, state)
 
