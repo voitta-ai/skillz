@@ -63,6 +63,12 @@ CLI:
     python3 slack_client.py --agent-label openclaw <sub> chat.postMessage channel=C0123 text='hi'
     # -> posts: "🤖 [agent: openclaw] hi"
     python3 slack_client.py --no-label <sub> chat.postMessage channel=C0123 text='hi'
+
+    # Wait for a tagged Slack agent to finish answering message <ts>
+    # (exit 0 done, 3 waiting on a human, 4 timeout):
+    python3 slack_client.py <sub> wait channel=C0123 ts=1764400000.123456 \
+        bot=U0BOTUSER [done=white_check_mark] [blocked=raised_hand] \
+        [quiet=90] [timeout=1800] [interval=15] [thread=<parent ts>]
 """
 import re
 import sys
@@ -194,6 +200,110 @@ class SlackSessionClient:
         return retval
 
 
+# --- Waiting for another agent's answer ------------------------------------
+# A session that tags a Slack agent can post, but nothing tells it when the
+# agent has answered. wait_for_agent() polls the thread until the agent's turn
+# is over, so a caller can run it in the background and be woken when it exits.
+# Exit codes for the `wait` CLI form; a caller branches on these.
+WAIT_DONE = 0
+WAIT_BLOCKED = 3
+WAIT_TIMEOUT = 4
+
+
+def _has_buttons(msg):
+    """True when a message carries interactive buttons (an approval card)."""
+    retval = any(b.get("type") == "actions" for b in msg.get("blocks") or [])
+    return retval
+
+
+def _activity_ts(msg):
+    """When a message last changed: its edit time if it was rewritten."""
+    retval = float((msg.get("edited") or {}).get("ts") or msg["ts"])
+    return retval
+
+
+def wait_for_agent(client, channel, ts, thread_ts=None, bot_user=None,
+                   done_reactions=("white_check_mark",),
+                   blocked_reactions=(), quiet=0, timeout=1800, interval=15,
+                   clock=None, sleep=None):
+    """Poll until the agent's turn on message `ts` is over.
+
+    Over means, checked in this order on each poll:
+      - a `blocked_reactions` mark on `ts`              -> "blocked"
+      - a reply from the agent with buttons on it      -> "blocked"
+      - a `done_reactions` mark on `ts`                 -> "done"
+      - `quiet` seconds with no new or edited reply
+        from the agent after it has replied at least once -> "done" (quiet)
+      - `timeout` seconds in total                       -> "timeout"
+    With `bot_user` set, only that user's reactions and replies count; without
+    it, anyone's do, so a human's check mark would end the wait.
+
+    Returns {"status", "reason", "replies"}: replies are every thread message
+    after `ts`, oldest first, as {ts, user, text, buttons}.
+    """
+    import time
+    clock = clock or time.time
+    sleep = sleep or time.sleep
+    thread_ts = thread_ts or ts
+    start = clock()
+    while True:
+        r = client.call("reactions.get", channel=channel, timestamp=ts, full="true")
+        if not r.get("ok"):
+            raise RuntimeError(f"reactions.get: {r.get('error')}")
+        marks = {
+            x["name"] for x in r.get("message", {}).get("reactions", [])
+            if bot_user is None or bot_user in x.get("users", [])
+        }
+        h = client.call("conversations.replies", channel=channel, ts=thread_ts,
+                        oldest=ts, inclusive="false", limit="200")
+        if not h.get("ok"):
+            raise RuntimeError(f"conversations.replies: {h.get('error')}")
+        after = [m for m in h.get("messages", []) if float(m["ts"]) > float(ts)]
+        theirs = [m for m in after if bot_user is None or m.get("user") == bot_user]
+        replies = [
+            {"ts": m["ts"], "user": m.get("user") or m.get("bot_id"),
+             "text": m.get("text", ""), "buttons": _has_buttons(m)}
+            for m in after
+        ]
+        now = clock()
+        status = reason = None
+        if marks & set(blocked_reactions):
+            status, reason = "blocked", f"reaction {sorted(marks & set(blocked_reactions))[0]}"
+        elif any(_has_buttons(m) for m in theirs):
+            status, reason = "blocked", "a reply is waiting on a button click"
+        elif marks & set(done_reactions):
+            status, reason = "done", f"reaction {sorted(marks & set(done_reactions))[0]}"
+        elif quiet and theirs and now - max(_activity_ts(m) for m in theirs) >= quiet:
+            status, reason = "done", f"no new reply for {quiet}s"
+        elif now - start >= timeout:
+            status, reason = "timeout", f"nothing conclusive in {timeout}s"
+        if status:
+            retval = {"status": status, "reason": reason, "replies": replies}
+            return retval
+        sleep(interval)
+
+
+def _wait_main(client, params):
+    """CLI form: `<subdomain> wait channel=C.. ts=.. [k=v ...]`."""
+    def names(key, default):
+        raw = params.get(key, default)
+        return tuple(n.strip(":") for n in raw.split(",") if n)
+    result = wait_for_agent(
+        client, params["channel"], params["ts"],
+        thread_ts=params.get("thread"),
+        bot_user=params.get("bot"),
+        done_reactions=names("done", "white_check_mark"),
+        blocked_reactions=names("blocked", ""),
+        quiet=int(params.get("quiet", "0")),
+        timeout=int(params.get("timeout", "1800")),
+        interval=int(params.get("interval", "15")),
+    )
+    print(json.dumps(result, indent=2))
+    retval = {"done": WAIT_DONE, "blocked": WAIT_BLOCKED,
+              "timeout": WAIT_TIMEOUT}[result["status"]]
+    return retval
+
+
 def _main(argv):
     args = argv[1:]
     browser = "chrome"
@@ -233,6 +343,13 @@ def _main(argv):
         subdomain, browser=browser, agent_label=agent_label,
         label_posts=label_posts,
     )
+    if method == "wait":
+        if "channel" not in params or "ts" not in params:
+            print(__doc__)
+            retval = 2
+            return retval
+        retval = _wait_main(client, params)
+        return retval
     result = client.call(method, **params)
     print(json.dumps(result, indent=2))
     retval = 0 if result.get("ok") else 1
