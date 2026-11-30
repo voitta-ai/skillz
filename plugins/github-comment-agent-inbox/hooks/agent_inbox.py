@@ -35,7 +35,6 @@ import time
 
 GH_TIMEOUT = 8            # seconds per gh call
 BUDGET = 9000             # total characters; the documented cap is 10,000
-MIN_BODY = 300            # never truncate a body shorter than this
 POLL_SECONDS = 60         # rewake poll interval
 REWAKE_LIFETIME = 3300    # seconds; must stay under the hook's timeout (3600)
 MAX_WAKES_PER_HOUR = 3    # caps agent-to-agent ping-pong with no human present
@@ -112,50 +111,17 @@ def save_state(path, state):
     os.replace(tmp, path)
 
 
-def fetch(cwd, since):
-    comments = []
-    for kind in ("issues/comments", "pulls/comments"):
-        url = (f"repos/{{owner}}/{{repo}}/{kind}"
-               f"?since={since}&sort=updated&direction=asc&per_page=100")
-        for c in parse_concatenated_json(gh(["api", "--paginate", url], cwd)):
-            c["_kind"] = kind
-            comments.append(c)
+KINDS = ("issues/comments", "pulls/comments")
+MAX_BODY = 1500           # per-comment body cap before truncation
+
+
+def fetch(cwd, kind, since):
+    url = (f"repos/{{owner}}/{{repo}}/{kind}"
+           f"?since={since}&sort=updated&direction=asc&per_page=100")
+    comments = parse_concatenated_json(gh(["api", "--paginate", url], cwd))
+    for c in comments:
+        c["_kind"] = kind
     return comments
-
-
-def collect(cwd, sdir):
-    """Fetch new comments and advance the cursor, under a lock shared by both
-    modes. Returns a list of comment dicts to deliver (possibly empty)."""
-    with open(os.path.join(sdir, "state.lock"), "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        path = os.path.join(sdir, "state.json")
-        state = load_state(path)
-        if "cursor" not in state:
-            state = {"cursor": now_iso(), "seen": {}}
-            save_state(path, state)
-            return []
-        if not state.get("login"):
-            state["login"] = gh(["api", "user", "--jq", ".login"], cwd).strip()
-        me = state["login"]
-        seen = state.get("seen", {})
-        out, newest = [], state["cursor"]
-        for c in fetch(cwd, state["cursor"]):
-            cid, upd = str(c.get("id")), c.get("updated_at") or ""
-            if upd > newest:
-                newest = upd
-            if seen.get(cid) == upd:
-                continue
-            seen[cid] = upd
-            user = c.get("user") or {}
-            if user.get("type") == "Bot" or user.get("login") == me:
-                continue
-            out.append(c)
-        # `since` is inclusive and filters on updated_at, so keep only the ids
-        # that can still come back: those updated at or after the new cursor.
-        state["seen"] = {k: v for k, v in seen.items() if v >= newest}
-        state["cursor"] = newest
-        save_state(path, state)
-        return out
 
 
 def where(c):
@@ -168,39 +134,86 @@ def where(c):
     return f"#{num} comment"
 
 
-def render(comments, rewake):
-    head = WRAPPER_HEAD + (WRAPPER_REWAKE if rewake else "")
-    budget = BUDGET - len(head) - len(WRAPPER_TAIL)
-    headers, bodies = [], []
-    for c in comments:
-        login = (c.get("user") or {}).get("login", "?")
-        body = c.get("body") or ""
-        m = MARKER.match(body)
-        if m:
-            who = f"agent of {login}"
-            if m.group(1) != login:
-                who += f" (marker claims {m.group(1)})"
-            body = body[m.end():].lstrip()
-        else:
-            who = f"{login} (human)"
-        edited = " (edited)" if c.get("updated_at") != c.get("created_at") else ""
-        headers.append(f"--- {who}, {where(c)}{edited}, {c.get('html_url', '')}\n")
-        bodies.append(body)
-    per = max(MIN_BODY, (budget - sum(len(h) for h in headers)) // max(1, len(comments)))
-    parts, used, dropped = [], 0, 0
-    for h, b in zip(headers, bodies):
-        if len(b) > per:
-            b = b[:per] + "\n[truncated; read the rest at the URL above]"
-        chunk = h + b + "\n"
-        if used + len(chunk) > budget:
-            dropped += 1
-            continue
-        parts.append(chunk)
-        used += len(chunk)
-    if dropped:
-        parts.append(f"[{dropped} more new comment(s) not shown; list them with "
-                     f"gh api repos/{{owner}}/{{repo}}/issues/comments]\n")
-    return head + "".join(parts) + WRAPPER_TAIL
+def entry(c):
+    login = (c.get("user") or {}).get("login", "?")
+    body = c.get("body") or ""
+    m = MARKER.match(body)
+    if m:
+        who = f"agent of {login}"
+        if m.group(1) != login:
+            who += f" (marker claims {m.group(1)})"
+        body = body[m.end():].lstrip()
+    else:
+        who = f"{login} (human)"
+    edited = " (edited)" if c.get("updated_at") != c.get("created_at") else ""
+    if len(body) > MAX_BODY:
+        body = body[:MAX_BODY] + "\n[truncated; read the rest at the URL above]"
+    return f"--- {who}, {where(c)}{edited}, {c.get('html_url', '')}\n{body}\n"
+
+
+def collect(cwd, sdir, rewake=False):
+    """Fetch new comments, render as many as fit the budget, and record only
+    those as delivered. Runs under a lock shared by both modes. Returns the
+    rendered block, or None when there is nothing to deliver.
+
+    Each endpoint keeps its own cursor: a shared one, advanced to the newest
+    timestamp across both reads, would skip a comment that landed on the first
+    endpoint after it was read. A comment that does not fit the budget is not
+    marked seen, and its endpoint's cursor stops at it, so it arrives on the
+    next run instead of being lost."""
+    with open(os.path.join(sdir, "state.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        path = os.path.join(sdir, "state.json")
+        state = load_state(path)
+        if not isinstance(state.get("cursor"), dict):
+            t = now_iso()
+            save_state(path, {"cursor": {k: t for k in KINDS}, "seen": {}})
+            return None
+        if not state.get("login"):
+            state["login"] = gh(["api", "user", "--jq", ".login"], cwd).strip()
+        me = state["login"]
+        seen = state.get("seen", {})
+        fetched = {k: fetch(cwd, k, state["cursor"][k]) for k in KINDS}
+
+        head = WRAPPER_HEAD + (WRAPPER_REWAKE if rewake else "")
+        room = BUDGET - len(head) - len(WRAPPER_TAIL) - 200  # 200: held-back note
+        parts, held = [], {k: [] for k in KINDS}
+        pending = []
+        for k in KINDS:
+            for c in fetched[k]:
+                key, upd = f"{k}:{c.get('id')}", c.get("updated_at") or ""
+                if seen.get(key) == upd:
+                    continue
+                user = c.get("user") or {}
+                if user.get("type") == "Bot" or user.get("login") == me:
+                    seen[key] = upd
+                    continue
+                pending.append((upd, k, key, c))
+        pending.sort(key=lambda x: x[0])
+        for upd, k, key, c in pending:
+            chunk = entry(c)
+            if held[k] or len(chunk) > room:
+                held[k].append(upd)  # keep order: nothing after a held one
+                continue
+            parts.append(chunk)
+            room -= len(chunk)
+            seen[key] = upd
+
+        for k in KINDS:
+            newest = max([state["cursor"][k]] +
+                         [c.get("updated_at") or "" for c in fetched[k]])
+            state["cursor"][k] = min(held[k]) if held[k] else newest
+        floor = min(state["cursor"].values())
+        state["seen"] = {key: v for key, v in seen.items() if v >= floor}
+        save_state(path, state)
+
+        if not parts:
+            return None
+        n_held = sum(len(v) for v in held.values())
+        if n_held:
+            parts.append(f"[{n_held} more new comment(s) did not fit; they "
+                         f"arrive with the next prompt]\n")
+        return head + "".join(parts) + WRAPPER_TAIL
 
 
 def read_input():
@@ -213,12 +226,12 @@ def read_input():
 def deliver():
     data = read_input()
     cwd = data.get("cwd") or os.getcwd()
-    comments = collect(cwd, state_dir(cwd))
-    if not comments:
+    block = collect(cwd, state_dir(cwd))
+    if not block:
         return
     print(json.dumps({"hookSpecificOutput": {
         "hookEventName": "UserPromptSubmit",
-        "additionalContext": render(comments, rewake=False),
+        "additionalContext": block,
     }}))
 
 
@@ -289,13 +302,13 @@ def rewake():
     while time.time() < end:
         time.sleep(POLL_SECONDS)
         try:
-            comments = collect(cwd, sdir)
+            block = collect(cwd, sdir, rewake=True)
         except Exception:
             continue  # transient: offline, rate limit; keep polling
-        if comments:
+        if block:
             save_state(os.path.join(sdir, "wakes.json"),
                        {"t": recent_wakes(sdir) + [time.time()]})
-            sys.stderr.write(render(comments, rewake=True) + "\n")
+            sys.stderr.write(block + "\n")
             return 2
     return 0
 

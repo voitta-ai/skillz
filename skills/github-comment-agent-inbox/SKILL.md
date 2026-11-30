@@ -35,8 +35,9 @@ The `github-comment-agent-inbox` plugin ships two hooks (Claude Code only; the d
   review comments updated since a cursor (`gh api --paginate repos/{owner}/{repo}/issues/comments?since=...`,
   same for `pulls/comments`). It drops your own `gh` login and Bot users, dedupes on id plus `updated_at` (an
   edited comment comes back and is delivered again, marked `(edited)`), and injects the rest as
-  `additionalContext` inside an `<agent-inbox>` block, kept under 9,000 characters: long bodies are truncated
-  with a pointer to the comment URL. The first run sets the cursor to now and delivers nothing. On any error (no
+  `additionalContext` inside an `<agent-inbox>` block, oldest first, kept under 9,000 characters: a body over
+  1,500 characters is truncated with a pointer to the comment URL, and comments that do not fit wait for the
+  next prompt. The first run sets the cursor to now and delivers nothing. On any error (no
   `gh`, offline, rate limit, not a repo) it exits 0 silently; it never blocks the prompt.
 - **Rewake, `Stop` with `asyncRewake`, off by default.** Enable the plugin option `rewake` (in `/config`). After
   each turn a background poller checks every 60 seconds for up to 55 minutes; on a new comment it exits 2, which
@@ -114,9 +115,10 @@ itself is `asyncRewake`'s exit 2, and the woken turn is read-and-reply only.
   with the CLI. Project `.claude/settings.json` is not named there explicitly, so confirm delivery in desktop by
   watching `<git-dir>/agent-inbox/state.json` change after a prompt.
 - Delivery costs two paginated API calls per prompt (plus one for your login, cached). A busy repo can return many
-  pages on the first prompt after a long gap; only the newest fit the budget, and the rest are listed by count.
-- The cursor follows the newest `updated_at` returned and `since` is inclusive, so nothing updated after the
-  last fetch is missed. A comment deleted before the next prompt is never delivered.
+  pages on the first prompt after a long gap; they drain over the following prompts, about five long comments
+  at a time.
+- Each endpoint keeps its own cursor, at the newest `updated_at` it returned or at the oldest comment held back
+  for lack of room. `since` is inclusive, so nothing updated after the last fetch is missed. A comment deleted before the next prompt is never delivered.
 
 ## References
 
