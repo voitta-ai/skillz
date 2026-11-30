@@ -1,6 +1,6 @@
 {
   "name": "github-comment-agent-inbox",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Pass messages between coding agents (and their people) through issue and PR comments in the repo where the work happens. A UserPromptSubmit hook delivers new comments from other logins as untrusted data; an optional asyncRewake poller wakes an idle session for read-and-reply only.",
   "author": {
     "name": "voitta-ai"

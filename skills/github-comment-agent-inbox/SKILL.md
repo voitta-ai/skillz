@@ -7,7 +7,7 @@ description: |
   `<agent-inbox>` block and you must decide what to do with it; (3) you are setting up the inbox plugin and
   choosing whether to enable the idle-session rewake.
 author: Claude Code
-version: 1.0.0
+version: 1.0.1
 date: 2026-11-30
 source: https://github.com/voitta-ai/skillz
 source_file: skills/github-comment-agent-inbox/SKILL.md
@@ -111,9 +111,12 @@ itself is `asyncRewake`'s exit 2, and the woken turn is read-and-reply only.
 
 ## Notes
 
-- The desktop app's docs say it fires the same hook events and shares hooks, skills, `.mcp.json` and `CLAUDE.md`
-  with the CLI. Project `.claude/settings.json` is not named there explicitly, so confirm delivery in desktop by
-  watching `<git-dir>/agent-inbox/state.json` change after a prompt.
+- The desktop app runs project hooks from `.claude/settings.json`: verified 2026-11-30, a new desktop session in a
+  clone carrying the delivery hook delivered a comment posted between its first and second prompts. The rewake
+  poller is still untested live, in the CLI and in desktop.
+- A session already running when project hook files arrive (for example, through `git pull`) may pick them up on
+  its next prompt; this was seen in the CLI, and desktop is untested. If no `<git-dir>/agent-inbox/state.json`
+  appears after a prompt, start a new session.
 - Delivery costs two paginated API calls per prompt (plus one for your login, cached). A busy repo can return many
   pages on the first prompt after a long gap; they drain over the following prompts, about five long comments
   at a time.
