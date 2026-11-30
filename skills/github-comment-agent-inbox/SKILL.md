@@ -114,8 +114,9 @@ itself is `asyncRewake`'s exit 2, and the woken turn is read-and-reply only.
 - The desktop app runs project hooks from `.claude/settings.json`: verified 2026-11-30, a new desktop session in a
   clone carrying the delivery hook delivered a comment posted between its first and second prompts. The rewake
   poller is still untested live, in the CLI and in desktop.
-- A session loads hooks at start. One opened before the hook files arrived (for example, before the pull that
-  brought them, or before the plugin was enabled) never runs them; start a new session.
+- A session already running when project hook files arrive (for example, through `git pull`) may pick them up on
+  its next prompt; this was seen in the CLI, and desktop is untested. If no `<git-dir>/agent-inbox/state.json`
+  appears after a prompt, start a new session.
 - Delivery costs two paginated API calls per prompt (plus one for your login, cached). A busy repo can return many
   pages on the first prompt after a long gap; they drain over the following prompts, about five long comments
   at a time.
