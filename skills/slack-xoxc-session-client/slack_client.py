@@ -229,6 +229,17 @@ _TRANSIENT_ERRORS = frozenset({"ratelimited", "internal_error", "fatal_error",
                                "service_unavailable", "request_timeout"})
 
 
+# reactions.get reports an emoji by its canonical name, not the alias it was
+# added with: an agent that adds `raised_hand` shows up as `hand` (seen live,
+# 2026-11-30). Asked-for names are mapped the same way before comparing.
+_REACTION_ALIASES = {"raised_hand": "hand", "thumbsup": "+1", "thumbsdown": "-1"}
+
+
+def _canonical(names):
+    retval = {_REACTION_ALIASES.get(n, n) for n in names}
+    return retval
+
+
 class _Transient(Exception):
     def __init__(self, reason, retry_after=None):
         super().__init__(reason)
@@ -328,10 +339,12 @@ def wait_for_agent(client, channel, ts, thread_ts=None, bot_user=None,
             for m in after
         ]
         status = reason = None
-        if marks & set(done_reactions):
-            status, reason = "done", f"reaction {sorted(marks & set(done_reactions))[0]}"
-        elif marks & set(blocked_reactions):
-            status, reason = "blocked", f"reaction {sorted(marks & set(blocked_reactions))[0]}"
+        done_hit = marks & _canonical(done_reactions)
+        blocked_hit = marks & _canonical(blocked_reactions)
+        if done_hit:
+            status, reason = "done", f"reaction {sorted(done_hit)[0]}"
+        elif blocked_hit:
+            status, reason = "blocked", f"reaction {sorted(blocked_hit)[0]}"
         elif any(_has_buttons(m) for m in theirs):
             status, reason = "blocked", "a reply is waiting on a button click"
         elif quiet and theirs and clock() - max(_activity_ts(m) for m in theirs) >= quiet:

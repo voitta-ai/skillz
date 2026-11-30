@@ -303,6 +303,10 @@ The wait ends on the first of these, checked on every poll (`interval=15`s):
 | a Slack error that retrying will not fix (`channel_not_found`, `not_in_channel`, ...) | `error` | 5 |
 
 The agent's done mark wins over a button still showing on an earlier reply.
+`reactions.get` reports an emoji by its canonical name, not the alias the
+agent added it with (`raised_hand` comes back as `hand`, `thumbsup` as `+1`);
+`wait` maps the common aliases itself, but for any other emoji pass the name
+`reactions.get` shows.
 A rate limit (honouring `Retry-After`), a Slack 5xx, a non-JSON gateway reply
 or a dropped connection is retried until the deadline; a `timeout` caused by
 one names the last error in `reason`. Each HTTP request is bounded by the time
