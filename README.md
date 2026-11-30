@@ -340,6 +340,8 @@ environments and older Codex versions.
 | [`supabase-local-stack-unreplayable-migrations` plugin](./plugins/supabase-local-stack-unreplayable-migrations/) | plugin | Claude, Codex | Single-skill plugin: supabase-local-stack-unreplayable-migrations |
 | [github-actions-multiarch-image-native-runners](./skills/github-actions-multiarch-image-native-runners/SKILL.md) | skill | Claude, Codex | Move a slow QEMU-emulated multi-platform (amd64 + arm64) image build in GitHub Actions to native runners with Docker's reusable workflow, test it without publishing, add the layer cache knowing what it does to unpinned dependencies, and verify the pushed image and its signatures on ghcr. |
 | [`github-actions-multiarch-image-native-runners` plugin](./plugins/github-actions-multiarch-image-native-runners/) | plugin | Claude, Codex | Single-skill plugin: github-actions-multiarch-image-native-runners |
+| [python-sslcontext-alpn-403](./skills/python-sslcontext-alpn-403/SKILL.md) | skill | Claude, Codex | Diagnose a 403 that Python urllib/http.client gets while curl and a browser get 200: a custom ssl.SSLContext drops ALPN http/1.1, so TLS-scoring CDN edges reject the handshake regardless of User-Agent. Same-UA A/B, ALPN isolation, one-line fix. |
+| [`python-sslcontext-alpn-403` plugin](./plugins/python-sslcontext-alpn-403/) | plugin | Claude, Codex | Single-skill plugin: python-sslcontext-alpn-403 |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries
