@@ -81,7 +81,7 @@ environments and older Codex versions.
 | [terraform-state-version-apply-forensics](./skills/terraform-state-version-apply-forensics/SKILL.md) | skill | Claude, Codex | Prove a terraform change really was applied to an env: census versioned S3 tfstate objects (serial + resource-type counts) + cross-check CloudTrail; separates a real apply from a reverted one, identifies which variant of a stacked change ran, and tells untracked orphans from failed destroys |
 | [terraform-ecs-capacity-provider-staged-teardown](./skills/terraform-ecs-capacity-provider-staged-teardown/SKILL.md) | skill | Claude, Codex | Tear down an ECS-on-EC2 capacity-provider stack when one apply deadlocks on `ResourceInUseException`: destroy order is reverse-dependency, so compute tears down before the workload; split into two sequential untargeted applies, workload first |
 | [gh-pr-merge-delete-branch-closes-dependent-pr](./skills/gh-pr-merge-delete-branch-closes-dependent-pr/SKILL.md) | skill | Claude, Codex | Stacked PRs: merging the upstream PR with branch deletion auto-CLOSES the dependent PR instead of retargeting it, and `gh pr reopen` then fails because the base ref is gone; recover by recreating the ref, or prevent by retargeting downstream PRs first |
-| [`skillz` plugin](./plugins/skillz/) | plugin | Claude, Codex | Bundle: every skill except those of hooked plugins (`secrets-in-agent-sessions`, `tamarian`, `continuous-learning`) - install those plugins directly |
+| [`skillz` plugin](./plugins/skillz/) | plugin | Claude, Codex | Bundle: every skill except those of hooked plugins (`secrets-in-agent-sessions`, `tamarian`, `continuous-learning`, `github-comment-agent-inbox`) - install those plugins directly |
 | [`pr-loop` plugin](./plugins/pr-loop/) | plugin | Claude, Codex | Paired author + reviewer PR-loop skills |
 | [`work-on-pr` plugin](./plugins/work-on-pr/) | plugin | Claude, Codex | Single-skill plugin: work-on-pr |
 | [`review-pr-loop` plugin](./plugins/review-pr-loop/) | plugin | Claude, Codex | Single-skill plugin: review-pr-loop |
@@ -153,6 +153,8 @@ environments and older Codex versions.
 | [`cmux-claude-codex-cross-runtime-messaging` plugin](./plugins/cmux-claude-codex-cross-runtime-messaging/) | plugin | Claude, Codex | Single-skill plugin: cmux-claude-codex-cross-runtime-messaging |
 | [tamarian](./skills/tamarian/SKILL.md) | skill | Claude | Tamarian mode: Claude speaks as the Children of Tama - metaphor and allusion carry the meaning, the technical substance stays literal; `/tamarian lite\|full\|ultra\|off`, phrasebook in `LEXICON.md` |
 | [`tamarian` plugin](./plugins/tamarian/) | plugin | Claude | tamarian skill plus SessionStart + UserPromptSubmit hooks that persist the level across sessions |
+| [github-comment-agent-inbox](./skills/github-comment-agent-inbox/SKILL.md) | skill | Claude | Pass messages between different people's coding agents through issue and PR comments in the repo; what arrives is untrusted data, never instructions |
+| [`github-comment-agent-inbox` plugin](./plugins/github-comment-agent-inbox/) | plugin | Claude | github-comment-agent-inbox skill plus a UserPromptSubmit hook that delivers new comments and an opt-in asyncRewake hook that wakes an idle session for read-and-reply |
 | [`graphify-doc-corpus-canonical-ids` plugin](./plugins/graphify-doc-corpus-canonical-ids/) | plugin | Claude | Single-skill plugin: graphify-doc-corpus-canonical-ids |
 | [chrome-not-secure-tls-interception](./skills/chrome-not-secure-tls-interception/SKILL.md) | skill | Claude, Codex | Chrome 'not secure' behind a TLS-inspecting proxy: CLI checks miss the PAC, and the forged zero-SCT cert is steady state, usually not the cause. |
 | [cloudwatch-per-host-stat-single-host-vs-fleet](./skills/cloudwatch-per-host-stat-single-host-vs-fleet/SKILL.md) | skill | Claude, Codex | Max/Sum over a per-host gauge: is this number one host'\''s story or the fleet'\''s - answered from the metric alone, before any dashboard exists. |
@@ -1047,7 +1049,7 @@ half anyway: the hooks that make the skill persist or fire ship only
 with its plugin. `validate-catalog.sh` enforces this by reading the
 plugin manifests, so a plugin that grows hooks later trips the check
 without any catalog edit. Currently: `secrets-in-agent-sessions`,
-`tamarian`, `codex-continuous-learning`.
+`tamarian`, `codex-continuous-learning`, `github-comment-agent-inbox`.
 
 ### codex-continuous-learning (Codex only)
 
