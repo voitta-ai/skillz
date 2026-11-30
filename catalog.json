@@ -1443,6 +1443,15 @@
       "summary": "Move a slow multi-platform (linux/amd64 + linux/arm64) image build in GitHub Actions off QEMU emulation: find the emulated steps in the buildkit log, replace the hand-written build job with Docker's reusable workflow docker/github-builder so each platform builds on a native runner, test it on a throwaway branch that cannot publish, add the layer cache and tell the owner what it does to unpinned dependencies, and verify the pushed image, its attestation signatures and every platform instead of trusting a green run."
     },
     {
+      "name": "python-sslcontext-alpn-403",
+      "path": "skills/python-sslcontext-alpn-403/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "A custom ssl.SSLContext passed to http.client/urllib loses ALPN http/1.1; TLS-scoring CDN edges then answer 403 regardless of User-Agent. Same-UA A/B, ALPN isolation, one-line fix."
+    },
+    {
       "name": "github-comment-agent-inbox",
       "path": "skills/github-comment-agent-inbox/SKILL.md",
       "hosts": [
@@ -1634,7 +1643,8 @@
         "macos-memory-attribution",
         "supabase-edge-function-repo-audit",
         "supabase-local-stack-unreplayable-migrations",
-        "github-actions-multiarch-image-native-runners"
+        "github-actions-multiarch-image-native-runners",
+        "python-sslcontext-alpn-403"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -3612,6 +3622,19 @@
         "github-actions-multiarch-image-native-runners"
       ],
       "summary": "Single-skill plugin: github-actions-multiarch-image-native-runners."
+    },
+    {
+      "name": "python-sslcontext-alpn-403",
+      "claude_manifest": "plugins/python-sslcontext-alpn-403/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/python-sslcontext-alpn-403/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "python-sslcontext-alpn-403"
+      ],
+      "summary": "Single-skill plugin: python-sslcontext-alpn-403."
     },
     {
       "name": "github-comment-agent-inbox",
