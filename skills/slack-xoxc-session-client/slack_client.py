@@ -254,11 +254,20 @@ def wait_for_agent(client, channel, ts, thread_ts=None, bot_user=None,
             x["name"] for x in r.get("message", {}).get("reactions", [])
             if bot_user is None or bot_user in x.get("users", [])
         }
-        h = client.call("conversations.replies", channel=channel, ts=thread_ts,
-                        oldest=ts, inclusive="false", limit="200")
-        if not h.get("ok"):
-            raise RuntimeError(f"conversations.replies: {h.get('error')}")
-        after = [m for m in h.get("messages", []) if float(m["ts"]) > float(ts)]
+        # Every page: the newest replies are the ones that decide, and a long
+        # thread puts them past the first page.
+        msgs, cursor = [], None
+        while True:
+            page = {"cursor": cursor} if cursor else {}
+            h = client.call("conversations.replies", channel=channel, ts=thread_ts,
+                            oldest=ts, inclusive="false", limit="200", **page)
+            if not h.get("ok"):
+                raise RuntimeError(f"conversations.replies: {h.get('error')}")
+            msgs += h.get("messages", [])
+            cursor = (h.get("response_metadata") or {}).get("next_cursor")
+            if not cursor:
+                break
+        after = [m for m in msgs if float(m["ts"]) > float(ts)]
         theirs = [m for m in after if bot_user is None or m.get("user") == bot_user]
         replies = [
             {"ts": m["ts"], "user": m.get("user") or m.get("bot_id"),

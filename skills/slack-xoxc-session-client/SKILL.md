@@ -314,8 +314,9 @@ The wait ends on the first of these, checked on every poll (`interval=15`s):
   until it has been answered: the agent will not continue on its own.
 - **Replying inside an existing thread:** pass `thread=<parent ts>` as well as
   the `ts` of your own reply, or the wait reads the wrong thread.
-- Two calls per poll (`reactions.get`, `conversations.replies`), both Tier 3:
-  a 15 s interval is far inside the rate limit.
+- Two calls per poll (`reactions.get`, `conversations.replies`, plus one per
+  extra page of a thread past 200 replies), both Tier 3: a 15 s interval is far
+  inside the rate limit.
 
 ## Relationship to the interactive fallback
 
