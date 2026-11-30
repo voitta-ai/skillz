@@ -295,11 +295,18 @@ The wait ends on the first of these, checked on every poll (`interval=15`s):
 
 | condition | status | exit |
 |---|---|---|
-| a `blocked=` reaction on your message | `blocked` | 3 |
-| an agent reply carrying buttons (an approval card) | `blocked` | 3 |
 | a `done=` reaction on your message (default `white_check_mark`) | `done` | 0 |
+| a `blocked=` reaction on your message | `blocked` | 3 |
+| an agent reply carrying a button to click (an approval card; link buttons don't count) | `blocked` | 3 |
 | `quiet=` seconds with no new or edited agent reply, after at least one | `done` | 0 |
 | `timeout=` seconds in total (default 1800) | `timeout` | 4 |
+| a Slack error that retrying will not fix (`channel_not_found`, `not_in_channel`, ...) | `error` | 5 |
+
+The agent's done mark wins over a button still showing on an earlier reply.
+A rate limit (honouring `Retry-After`), a Slack 5xx, a non-JSON gateway reply
+or a dropped connection is retried until the deadline; a `timeout` caused by
+one names the last error in `reason`. Each HTTP request is bounded by the time
+left, so a stalled connection cannot hold the wait past `timeout=`.
 
 - **`bot=` is the agent's user id (`U…`), not its bot id (`B…`).** Read it from
   `users.info` or a reply's `user` field. With it set, only the agent's

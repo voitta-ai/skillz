@@ -118,8 +118,11 @@ class SlackSessionClient:
     """Slack web-API client authenticated by a live browser session."""
 
     def __init__(self, subdomain, browser="chrome", agent_label=None,
-                 label_posts=True):
+                 label_posts=True, request_timeout=30):
         self.subdomain = subdomain
+        # Seconds per HTTP request. Without one a stalled connection hangs the
+        # caller forever, which no deadline above it can then enforce.
+        self.request_timeout = request_timeout
         # BASE must be the team subdomain host. A generic slack.com host
         # silently fails auth for these session-token calls.
         self.base = f"https://{subdomain}.slack.com/api"
@@ -152,6 +155,7 @@ class SlackSessionClient:
             f"https://{self.subdomain}.slack.com/",
             cookies=self._cookies,
             headers={"User-Agent": _UA},
+            timeout=self.request_timeout,
         ).text
         m = re.search(r'"api_token":"(xoxc-[^"]+)"', html)
         if not m:
@@ -195,8 +199,18 @@ class SlackSessionClient:
             f"{self.base}/{method}",
             data={"token": self._token, **params},
             cookies=self._cookies,
+            timeout=self.request_timeout,
         )
-        retval = resp.json()
+        if resp.status_code == 429:
+            # Slack's rate limit is an HTTP status with a Retry-After header,
+            # not always a JSON body; surface it the way the API names it.
+            try:
+                after = float(resp.headers.get("Retry-After", "1"))
+            except ValueError:
+                after = 1.0
+            retval = {"ok": False, "error": "ratelimited", "retry_after": after}
+        else:
+            retval = resp.json()   # ValueError on a non-JSON gateway reply
         return retval
 
 
@@ -208,12 +222,39 @@ class SlackSessionClient:
 WAIT_DONE = 0
 WAIT_BLOCKED = 3
 WAIT_TIMEOUT = 4
+WAIT_ERROR = 5
+
+# Slack errors that say "try again", as opposed to "this will never work".
+_TRANSIENT_ERRORS = frozenset({"ratelimited", "internal_error", "fatal_error",
+                               "service_unavailable", "request_timeout"})
+
+
+class _Transient(Exception):
+    def __init__(self, reason, retry_after=None):
+        super().__init__(reason)
+        self.retry_after = retry_after
 
 
 def _has_buttons(msg):
-    """True when a message carries interactive buttons (an approval card)."""
-    retval = any(b.get("type") == "actions" for b in msg.get("blocks") or [])
+    """True when a message carries a button a human must click (an approval
+    card). A link button (one with a `url`) only opens a page; it waits on
+    nobody."""
+    retval = any(
+        el.get("type") == "button" and not el.get("url")
+        for b in msg.get("blocks") or [] if b.get("type") == "actions"
+        for el in b.get("elements") or []
+    )
     return retval
+
+
+def _checked(r, method):
+    """`r` if ok; _Transient for a retryable Slack error; RuntimeError else."""
+    if r.get("ok"):
+        return r
+    err = r.get("error")
+    if err in _TRANSIENT_ERRORS:
+        raise _Transient(f"{method}: {err}", r.get("retry_after"))
+    raise RuntimeError(f"{method}: {err}")
 
 
 def _activity_ts(msg):
@@ -225,48 +266,60 @@ def _activity_ts(msg):
 def wait_for_agent(client, channel, ts, thread_ts=None, bot_user=None,
                    done_reactions=("white_check_mark",),
                    blocked_reactions=(), quiet=0, timeout=1800, interval=15,
-                   clock=None, sleep=None):
+                   clock=None, monotonic=None, sleep=None):
     """Poll until the agent's turn on message `ts` is over.
 
     Over means, checked in this order on each poll:
-      - a `blocked_reactions` mark on `ts`              -> "blocked"
-      - a reply from the agent with buttons on it      -> "blocked"
       - a `done_reactions` mark on `ts`                 -> "done"
+      - a `blocked_reactions` mark on `ts`              -> "blocked"
+      - a reply from the agent with a non-link button   -> "blocked"
       - `quiet` seconds with no new or edited reply
         from the agent after it has replied at least once -> "done" (quiet)
       - `timeout` seconds in total                       -> "timeout"
-    With `bot_user` set, only that user's reactions and replies count; without
-    it, anyone's do, so a human's check mark would end the wait.
+    The agent's own done mark wins: a reply that still shows a button does
+    not override it. With `bot_user` set, only that user's reactions and
+    replies count; without it, anyone's do, so a human's check mark would end
+    the wait.
+
+    A transient failure (rate limit, Slack 5xx, a non-JSON gateway reply, a
+    transport error) is retried within the deadline, honouring Retry-After;
+    any other Slack error ends the wait with "error". Each request is bounded
+    by the time left, so a stalled connection cannot outlast `timeout`.
 
     Returns {"status", "reason", "replies"}: replies are every thread message
     after `ts`, oldest first, as {ts, user, text, buttons}.
     """
     import time
-    clock = clock or time.time
+    clock = clock or time.time            # wall time, to compare with Slack ts
+    monotonic = monotonic or time.monotonic   # the deadline
     sleep = sleep or time.sleep
     thread_ts = thread_ts or ts
-    start = clock()
+    deadline = monotonic() + timeout
+    replies, last_problem = [], None
     while True:
-        r = client.call("reactions.get", channel=channel, timestamp=ts, full="true")
-        if not r.get("ok"):
-            raise RuntimeError(f"reactions.get: {r.get('error')}")
-        marks = {
-            x["name"] for x in r.get("message", {}).get("reactions", [])
-            if bot_user is None or bot_user in x.get("users", [])
-        }
-        # Every page: the newest replies are the ones that decide, and a long
-        # thread puts them past the first page.
-        msgs, cursor = [], None
-        while True:
-            page = {"cursor": cursor} if cursor else {}
-            h = client.call("conversations.replies", channel=channel, ts=thread_ts,
-                            oldest=ts, inclusive="false", limit="200", **page)
-            if not h.get("ok"):
-                raise RuntimeError(f"conversations.replies: {h.get('error')}")
-            msgs += h.get("messages", [])
-            cursor = (h.get("response_metadata") or {}).get("next_cursor")
-            if not cursor:
-                break
+        left = deadline - monotonic()
+        if left <= 0:
+            why = f"nothing conclusive in {timeout}s"
+            if last_problem:
+                why += f" (last error: {last_problem})"
+            retval = {"status": "timeout", "reason": why, "replies": replies}
+            return retval
+        if hasattr(client, "request_timeout"):
+            client.request_timeout = max(1.0, min(30.0, left))
+        try:
+            marks, msgs = _poll(client, channel, ts, thread_ts, bot_user)
+        except _Transient as exc:
+            last_problem = str(exc)
+            sleep(min(max(exc.retry_after or interval, 1), max(left, 0)))
+            continue
+        except (requests.RequestException, ValueError) as exc:
+            last_problem = f"{type(exc).__name__}: {exc}"
+            sleep(min(interval, max(left, 0)))
+            continue
+        except RuntimeError as exc:
+            retval = {"status": "error", "reason": str(exc), "replies": replies}
+            return retval
+        last_problem = None
         after = [m for m in msgs if float(m["ts"]) > float(ts)]
         theirs = [m for m in after if bot_user is None or m.get("user") == bot_user]
         replies = [
@@ -274,22 +327,43 @@ def wait_for_agent(client, channel, ts, thread_ts=None, bot_user=None,
              "text": m.get("text", ""), "buttons": _has_buttons(m)}
             for m in after
         ]
-        now = clock()
         status = reason = None
-        if marks & set(blocked_reactions):
+        if marks & set(done_reactions):
+            status, reason = "done", f"reaction {sorted(marks & set(done_reactions))[0]}"
+        elif marks & set(blocked_reactions):
             status, reason = "blocked", f"reaction {sorted(marks & set(blocked_reactions))[0]}"
         elif any(_has_buttons(m) for m in theirs):
             status, reason = "blocked", "a reply is waiting on a button click"
-        elif marks & set(done_reactions):
-            status, reason = "done", f"reaction {sorted(marks & set(done_reactions))[0]}"
-        elif quiet and theirs and now - max(_activity_ts(m) for m in theirs) >= quiet:
+        elif quiet and theirs and clock() - max(_activity_ts(m) for m in theirs) >= quiet:
             status, reason = "done", f"no new reply for {quiet}s"
-        elif now - start >= timeout:
-            status, reason = "timeout", f"nothing conclusive in {timeout}s"
         if status:
             retval = {"status": status, "reason": reason, "replies": replies}
             return retval
-        sleep(interval)
+        sleep(min(interval, max(deadline - monotonic(), 0)))
+
+
+def _poll(client, channel, ts, thread_ts, bot_user):
+    """One look at the thread: the marks on `ts` and every reply page."""
+    r = _checked(client.call("reactions.get", channel=channel, timestamp=ts,
+                             full="true"), "reactions.get")
+    marks = {
+        x["name"] for x in r.get("message", {}).get("reactions", [])
+        if bot_user is None or bot_user in x.get("users", [])
+    }
+    # Every page: the newest replies are the ones that decide, and a long
+    # thread puts them past the first page.
+    msgs, cursor = [], None
+    while True:
+        page = {"cursor": cursor} if cursor else {}
+        h = _checked(client.call("conversations.replies", channel=channel,
+                                 ts=thread_ts, oldest=ts, inclusive="false",
+                                 limit="200", **page), "conversations.replies")
+        msgs += h.get("messages", [])
+        cursor = (h.get("response_metadata") or {}).get("next_cursor")
+        if not cursor:
+            break
+    retval = (marks, msgs)
+    return retval
 
 
 def _wait_main(client, params):
@@ -309,7 +383,7 @@ def _wait_main(client, params):
     )
     print(json.dumps(result, indent=2))
     retval = {"done": WAIT_DONE, "blocked": WAIT_BLOCKED,
-              "timeout": WAIT_TIMEOUT}[result["status"]]
+              "timeout": WAIT_TIMEOUT, "error": WAIT_ERROR}[result["status"]]
     return retval
 
 
