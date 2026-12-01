@@ -348,6 +348,8 @@ environments and older Codex versions.
 | [`failing-test-break-commit-bisect` plugin](./plugins/failing-test-break-commit-bisect/) | plugin | Claude, Codex | Single-skill plugin: failing-test-break-commit-bisect |
 | [llm-traffic-record-replay](./skills/llm-traffic-record-replay/SKILL.md) | skill | Claude, Codex | Build a regression check for a backend that calls LLMs: record a real run's traffic at two boundaries, replay it with no model, and sort each request as same, different, prompt changed or unstable. Answer concurrent model requests in recorded finish order, keep connections open so no request arrives late, remove the hidden state that makes a replay differ, and prove the check is not vacuous. |
 | [`llm-traffic-record-replay` plugin](./plugins/llm-traffic-record-replay/) | plugin | Claude, Codex | Single-skill plugin: llm-traffic-record-replay |
+| [github-actions-release-step-dry-run](./skills/github-actions-release-step-dry-run/SKILL.md) | skill | Claude, Codex | Dry-run one step of a release-gated GitHub Actions job before any release exists: take the step's own text out of the workflow file and run it against a fake CLI that records its arguments, first on your machine and then on a real runner through a temporary push-triggered workflow on the pull request branch. |
+| [`github-actions-release-step-dry-run` plugin](./plugins/github-actions-release-step-dry-run/) | plugin | Claude, Codex | Single-skill plugin: github-actions-release-step-dry-run |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries

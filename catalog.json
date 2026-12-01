@@ -1485,6 +1485,15 @@
         "codex"
       ],
       "summary": "Build a regression check for server code that calls an OpenAI-compatible model gateway, so a change to a gate, guard, fallback or prompt shows before anyone runs a paid call: record a real run with two proxies (client to functions, functions to model), replay it with no model against a baseline taken from a frozen run, answer concurrent model requests in recorded finish order and keep connections open so no request arrives late, remove the hidden state that makes a replay differ (caches, rows sorted by a key with ties, a model request made after the response), sort each request as same, different, prompt changed or unstable, and prove the check is not vacuous with six checks that must each fail as described."
+    },
+    {
+      "name": "github-actions-release-step-dry-run",
+      "path": "skills/github-actions-release-step-dry-run/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Try a run: step of a GitHub Actions job that the pull request shows as skipped, because the job runs only on a release, a tag or the default branch: make the step extractable (a name, and no expressions in the script), write a fake of the publishing CLI that records its arguments and fails when the call could not have worked, run the step's own text taken from the workflow file locally, then on a real runner through a temporary push-triggered workflow on the pull request branch, remove that workflow, and say what the dry run did not cover."
     }
   ],
   "collections": [
@@ -1674,7 +1683,8 @@
         "python-sslcontext-alpn-403",
         "guarantee-path-census",
         "failing-test-break-commit-bisect",
-        "llm-traffic-record-replay"
+        "llm-traffic-record-replay",
+        "github-actions-release-step-dry-run"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -3715,6 +3725,19 @@
         "llm-traffic-record-replay"
       ],
       "summary": "Single-skill plugin: llm-traffic-record-replay."
+    },
+    {
+      "name": "github-actions-release-step-dry-run",
+      "claude_manifest": "plugins/github-actions-release-step-dry-run/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/github-actions-release-step-dry-run/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "github-actions-release-step-dry-run"
+      ],
+      "summary": "Single-skill plugin: github-actions-release-step-dry-run."
     }
   ],
   "defaults": {
