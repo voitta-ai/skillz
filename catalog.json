@@ -1452,6 +1452,15 @@
       "summary": "A custom ssl.SSLContext passed to http.client/urllib loses ALPN http/1.1; TLS-scoring CDN edges then answer 403 regardless of User-Agent. Same-UA A/B, ALPN isolation, one-line fix."
     },
     {
+      "name": "guarantee-path-census",
+      "path": "skills/guarantee-path-census/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Review a rule-shaped change (an invariant with external cost of failure) by a census of every path that carries the decision - immediate, batch, deferred, cross-process, staleness - not by the point where it is made; six construction rules and the recurring false positives."
+    },
+    {
       "name": "github-comment-agent-inbox",
       "path": "skills/github-comment-agent-inbox/SKILL.md",
       "hosts": [
@@ -1644,7 +1653,8 @@
         "supabase-edge-function-repo-audit",
         "supabase-local-stack-unreplayable-migrations",
         "github-actions-multiarch-image-native-runners",
-        "python-sslcontext-alpn-403"
+        "python-sslcontext-alpn-403",
+        "guarantee-path-census"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -3635,6 +3645,19 @@
         "python-sslcontext-alpn-403"
       ],
       "summary": "Single-skill plugin: python-sslcontext-alpn-403."
+    },
+    {
+      "name": "guarantee-path-census",
+      "claude_manifest": "plugins/guarantee-path-census/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/guarantee-path-census/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "guarantee-path-census"
+      ],
+      "summary": "Single-skill plugin: guarantee-path-census."
     },
     {
       "name": "github-comment-agent-inbox",

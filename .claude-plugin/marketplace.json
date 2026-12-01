@@ -772,6 +772,11 @@
       "description": "Diagnose a 403 that Python urllib/http.client gets while curl and a browser get 200: a custom ssl.SSLContext drops ALPN http/1.1, so TLS-scoring CDN edges reject the handshake regardless of User-Agent. Same-UA A/B, ALPN isolation, one-line fix."
     },
     {
+      "name": "guarantee-path-census",
+      "source": "./plugins/guarantee-path-census/",
+      "description": "Review or finish a change whose deliverable is a rule, not a feature, by enumerating every path from input to the guarded output (immediate, batch, deferred, cross-process, staleness) instead of grading the decision point; six construction rules and how to judge findings in this family."
+    },
+    {
       "name": "github-comment-agent-inbox",
       "source": "./plugins/github-comment-agent-inbox/",
       "description": "Agent-to-agent messages over issue and PR comments in the repo: a UserPromptSubmit hook delivers new comments as untrusted data; opt-in asyncRewake wakes an idle session for read-and-reply."

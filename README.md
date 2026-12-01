@@ -342,6 +342,8 @@ environments and older Codex versions.
 | [`github-actions-multiarch-image-native-runners` plugin](./plugins/github-actions-multiarch-image-native-runners/) | plugin | Claude, Codex | Single-skill plugin: github-actions-multiarch-image-native-runners |
 | [python-sslcontext-alpn-403](./skills/python-sslcontext-alpn-403/SKILL.md) | skill | Claude, Codex | Diagnose a 403 that Python urllib/http.client gets while curl and a browser get 200: a custom ssl.SSLContext drops ALPN http/1.1, so TLS-scoring CDN edges reject the handshake regardless of User-Agent. Same-UA A/B, ALPN isolation, one-line fix. |
 | [`python-sslcontext-alpn-403` plugin](./plugins/python-sslcontext-alpn-403/) | plugin | Claude, Codex | Single-skill plugin: python-sslcontext-alpn-403 |
+| [guarantee-path-census](./skills/guarantee-path-census/SKILL.md) | skill | Claude, Codex | Review or finish a change whose deliverable is a rule, not a feature, by enumerating every path from input to the guarded output (immediate, batch, deferred, cross-process, staleness) instead of grading the decision point; six construction rules and how to judge findings in this family. |
+| [`guarantee-path-census` plugin](./plugins/guarantee-path-census/) | plugin | Claude, Codex | Single-skill plugin: guarantee-path-census |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries
