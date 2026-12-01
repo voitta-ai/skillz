@@ -1,0 +1,17 @@
+{
+  "name": "guarantee-path-census",
+  "version": "1.0.0",
+  "description": "Review or finish a change whose deliverable is a rule, not a feature, by enumerating every path from input to the guarded output (immediate, batch, deferred, cross-process, staleness) instead of grading the decision point; six construction rules and how to judge findings in this family.",
+  "author": "voitta-ai",
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "keywords": [
+    "claude",
+    "codex",
+    "skills",
+    "code-review",
+    "invariants"
+  ],
+  "skills": "./skills/"
+}
