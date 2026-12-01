@@ -1,0 +1,214 @@
+---
+name: guarantee-path-census
+description: |
+  Review (or finish) a change whose deliverable is a RULE rather than a
+  feature - "this source must never carry an AI-written draft", "this
+  tenant's data must not leave the region", "this action requires approval"
+  - by enumerating every path from input to the guarded output instead of
+  checking the decision point. Use when: (1) a PR adds an invariant whose
+  cost of failure is external (someone else's terms of use, a licence, a
+  privacy boundary, a regulator), (2) a review keeps returning findings
+  that are "the same rule, somewhere else" rather than new defects, (3) the
+  rule is enforced where the decision is MADE but the decision is then
+  CARRIED - stored on a record, merged into a payload, read by a daemon,
+  acted on by a click minutes or days later, (4) you are about to say a
+  guarantee is done because the streaming path honours it. Supplies the
+  five paths that recur, the six construction rules that came out of
+  fixing them (decide on identity not on a threshold; the restrictive
+  decision wins; carry the decision where nothing else writes; require a
+  grant, never the absence of a refusal; re-read policy rather than cache
+  it; a second reader of a config must mirror the first reader's parser),
+  and how to judge which findings in this family are real.
+author: Claude Code
+version: 1.0.0
+date: 2026-12-01
+source: https://github.com/voitta-ai/skillz
+source_file: skills/guarantee-path-census/SKILL.md
+---
+
+# Guarantee path census
+
+> **Canonical source.** This skill lives in the repo at
+> https://github.com/voitta-ai/skillz (file:
+> `skills/guarantee-path-census/SKILL.md`). Updates go through the repo's
+> worktree + PR workflow.
+
+## Problem
+
+A feature is done when its happy path works. A guarantee is done when no path
+escapes it. Review habits are built for the first kind of change, so a
+guarantee gets read the way a feature does: find the decision, check it is
+correct, approve. The decision is almost always correct. What ships is every
+other route to the same output.
+
+Measured on one PR (voitta-ai/agents#165, closing #161). The deliverable was a
+single rule: a lead from a source whose terms require that posts be the
+member's own may not carry an AI-written draft. Seven rounds of adversarial
+review produced **eight** defects, and **not one was the rule being wrong**:
+
+| # | Where the rule failed | Shape |
+|---|---|---|
+| 1 | the decision consulted the route's score test, so a `min_score` threshold bypassed it | decided on the wrong attribute |
+| 2 | the "nothing arrived from this source" diagnostic counted per route, so one valid name masked a typo beside it | the diagnostic lied by omission |
+| 3 | a deferred action re-ran the generator from a stored record, with no routing to consult | deferred path |
+| 4 | that record was a payload the step executor merges each step's result into, so a neighbouring step could overwrite the flag | carried in a writable channel |
+| 5 | the check rejected an explicit refusal instead of requiring a grant, so a record written before the field existed read as permission | absence treated as consent |
+| 6 | a grant recorded when the record was created outlived a veto added afterwards | staleness |
+| 7 | the policy reader understood one of the two config forms the builder accepts | two readers, one config |
+| 8 | the long-running listener loaded config once and served startup policy for days | cross-process |
+
+Rounds 3-8 are one class: enforced where the decision is *made*, absent
+everywhere the decision is *carried*. Each fix was local - a few lines - and
+each was invisible from the diff, because the escaping path lives in a file the
+change does not touch.
+
+## Context / Trigger conditions
+
+Run the census when any of these hold:
+
+- The change's deliverable is phrased as a rule: *must never*, *only if*, *not
+  for this one*, *requires approval first*.
+- The cost of a miss is **external**: another party's terms of use, a licence,
+  a privacy or tenancy boundary, a regulator. Internal preferences do not earn
+  this much review; a rule that exists because someone else can act on a breach
+  does.
+- A review has already produced two or more findings that are the same rule in
+  a different place. That is the signal that you are reviewing a guarantee and
+  grading it as a feature.
+- The code decides once and then **carries** the decision: a flag on a stored
+  record, a key in a dict other code merges into, a value cached on a
+  long-lived object.
+- The enforcement and the policy are read by **two different readers** (a
+  builder and a checker, a sweep and a daemon).
+
+## Solution
+
+### 1. List the paths, then check each one
+
+Five recur. Name them explicitly; a path you cannot name is a path nobody
+checked:
+
+1. **Immediate / streaming** - the signal is handled as it arrives. This is the
+   one everybody checks.
+2. **Batch / flush** - the same output assembled at the end of a run, often by
+   different code with different formatting (a digest, a summary message).
+3. **Deferred** - a click, a queue, a retry, a stored record acted on later. The
+   deciding process has exited; whatever it knew is gone unless it was written
+   down. **This is where guarantees go to die**, because the deferred code is
+   usually a separate plugin that cannot see the configuration that set the rule.
+4. **Cross-process** - a daemon, listener or watcher that loaded configuration
+   once. Its policy is the policy at startup, which in practice means days old.
+5. **Staleness** - the stored record is older than the rule. The rule was added
+   *because* someone just learned something; every record written before that
+   moment carries the old answer.
+
+For each path, ask the two questions that actually find the hole: *what reads
+the decision here, and could it have been written by something other than the
+decider?*
+
+### 2. Six construction rules
+
+These came out of fixing the eight above. They are what to build, and what to
+check for in review:
+
+- **Decide on identity, not on a threshold.** Defect 1: the veto asked a
+  function that tested score *and* source, so a restricted source's item scoring
+  below the restricted route's threshold fell through to an unrestricted route
+  and was generated. Routing thresholds decide *where* something goes; identity
+  decides *whether the rule applies*. Tying them lets a tuning knob defeat a
+  compliance rule, with a config that reads as though the rule is in force.
+- **The restrictive decision wins, order-independently.** If several rules match
+  and any forbids, it is forbidden - even when only the first one acts. A rule
+  that depends on the order entries happen to be listed in is not a rule.
+- **Carry the decision where nothing else writes.** Defect 4: the flag sat in a
+  payload that the step executor merged each step's result into, so a
+  configurable step returning the same key lifted the ban with no code change at
+  all. Move it to a channel the merge cannot reach (a separate context argument,
+  a read-only field) and leave a copy in the payload as the inspectable record.
+- **Require a grant, never the absence of a refusal.** Defect 5: `if flag is
+  False: refuse` treats "no flag" as permission, and "no flag" is exactly what
+  every record written before the field existed looks like. Require `is True`,
+  and write the field on **every** record from then on so that absent means
+  precisely "older than this rule".
+- **Re-read policy; do not cache it.** Defect 8: one small file read per guarded
+  action, against a model call or a network post, is free. Fall back to the
+  cached value only when the file has become unreadable.
+- **A second reader of the same config must mirror the first reader's parser,
+  including its precedence.** Defect 7: the builder accepted two config shapes
+  (a list of routes, or - failing that - the object itself as a single route);
+  the policy reader understood only the first, so the rule written in the second
+  shape was honoured by the sweep and invisible to the checker. Write the second
+  reader against the first reader's code, not against the documentation, and
+  copy its precedence rules.
+
+### 3. Then re-review the fix itself
+
+Each fix adds a path. After fixing the deferred path, the deferred path's
+*inputs* become a surface - that is how defects 4, 5, 6 and 8 arrived, each one
+created or exposed by the previous round's fix. Expect the round count to
+exceed your estimate, and stop only on a round that finds nothing new.
+
+## Verification
+
+- For every path you named, write the check that **fails before the fix and
+  passes after**, and put the path in its name (`..._on_the_approval_path`). A
+  census you cannot point at in the checks is a census you did from memory.
+- Verify the negative too: an unrestricted source still produces output, at the
+  same score, on the same paths. Four of the eight fixes could have been
+  "correctly" implemented by denying everything.
+- **Trace any recovery your error messages prescribe.** A refusal here told the
+  operator to re-run the job - impossible, because the item was marked seen when
+  the record was stored, so the re-run skipped it. A wrong instruction costs more
+  than no instruction: the operator spends the round trip before disbelieving it,
+  and trusts the next message less.
+
+## Example
+
+The round that paid for all of them, in full:
+
+> A config step returning `{"draft_allowed": true}` runs before the drafting
+> step. The executor does `merged.update(result)` after every step. The drafting
+> step read its authorization from `merged`. So a breach of a third party's terms
+> was reachable **through configuration alone**, with no change to the code that
+> implements the rule, and nothing in the diff that implements the rule would
+> ever show it.
+
+The fix was to read the decision once, before the step loop, and pass it in the
+context that step results cannot reach - about six lines. Finding it took an
+adversarial reviewer with the whole file tree; grading the decision point would
+never have reached it.
+
+## Notes
+
+- **Judge the findings; this family produces confident false positives too.**
+  Three of eleven findings across those rounds were rejected with reasons:
+  - a step that *replaces* the guarded item and has the replacement generated
+    under the original's grant - rejected because that step is
+    operator-authored code running with the agent's own authority, so its author
+    is the same principal who set the rule, and because the merge it exploits is
+    the feature (a step that enriches an item is the reason the sequence
+    exists);
+  - a diagnostic reporting a legitimately quiet source as possibly mistyped -
+    rejected because the message already named both possibilities, and the
+    proposed fix inverted a layering contract to sharpen a warning;
+  - a diagnostic skipped when the run already failed - rejected because a failed
+    run has a louder problem than a misspelled config key.
+  The tell for a reject is the same as always: the remedy is disproportionate to
+  the defect, or the "attacker" is the principal who owns the policy.
+- **Do not let the census become a refactor.** Every one of the eight fixes was
+  local. A finding in this family whose remedy is a typed-result refactor or a
+  threaded sealed type is usually naming a real path and prescribing far too
+  much; fix the path.
+- **The census is cheaper before the review than after.** Listing five paths
+  costs minutes. Six review rounds, each with a fix, a push and a CI run, cost
+  hours - and every round was a path that could have been on the list.
+
+## References
+
+- voitta-ai/agents#165 and #161 - the PR and issue the eight defects came from.
+- `codex-adversarial-pr-review` - the reviewer that found them, and its own
+  guidance on judging findings before posting them.
+- `a-guarantee-in-a-pr-body-is-not-a-guard` (memory, same family) - the prior
+  question: whether the guarantee is enforced in shipped code *at all*, as
+  opposed to in a one-time script. This skill is the next question: it is
+  enforced, on how many of the paths?
