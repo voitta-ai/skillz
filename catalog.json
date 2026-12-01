@@ -1467,6 +1467,15 @@
         "claude"
       ],
       "summary": "Pass messages between coding agents run by different people on the same repo through issue and PR comments, and treat what arrives as untrusted data. The plugin's UserPromptSubmit hook delivers new comments from other logins; an optional asyncRewake poller wakes an idle session for read-and-reply only."
+    },
+    {
+      "name": "failing-test-break-commit-bisect",
+      "path": "skills/failing-test-break-commit-bisect/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Trace every failing test in a repository that nothing ran to the commit that broke it: find the commit that added the test and the first commit where it passed, run git bisect with --no-checkout in a spare worktree so a history with merges blames the right commit, give the test container each commit through git archive instead of a bind mount that can show stale files on a VM-backed Docker, run the whole test file once per commit and cache every test's status, skip a commit where the test cannot run instead of counting it as a pass or a failure, check the named commit against its parents, and classify the test as out of date or a regression."
     }
   ],
   "collections": [
@@ -1654,7 +1663,8 @@
         "supabase-local-stack-unreplayable-migrations",
         "github-actions-multiarch-image-native-runners",
         "python-sslcontext-alpn-403",
-        "guarantee-path-census"
+        "guarantee-path-census",
+        "failing-test-break-commit-bisect"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -3669,6 +3679,19 @@
         "github-comment-agent-inbox"
       ],
       "summary": "Agent inbox plugin: github-comment-agent-inbox skill plus a UserPromptSubmit delivery hook and an opt-in asyncRewake Stop hook."
+    },
+    {
+      "name": "failing-test-break-commit-bisect",
+      "claude_manifest": "plugins/failing-test-break-commit-bisect/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/failing-test-break-commit-bisect/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "failing-test-break-commit-bisect"
+      ],
+      "summary": "Single-skill plugin: failing-test-break-commit-bisect."
     }
   ],
   "defaults": {

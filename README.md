@@ -344,6 +344,8 @@ environments and older Codex versions.
 | [`python-sslcontext-alpn-403` plugin](./plugins/python-sslcontext-alpn-403/) | plugin | Claude, Codex | Single-skill plugin: python-sslcontext-alpn-403 |
 | [guarantee-path-census](./skills/guarantee-path-census/SKILL.md) | skill | Claude, Codex | Review or finish a change whose deliverable is a rule, not a feature, by enumerating every path from input to the guarded output (immediate, batch, deferred, cross-process, staleness) instead of grading the decision point; six construction rules and how to judge findings in this family. |
 | [`guarantee-path-census` plugin](./plugins/guarantee-path-census/) | plugin | Claude, Codex | Single-skill plugin: guarantee-path-census |
+| [failing-test-break-commit-bisect](./skills/failing-test-break-commit-bisect/SKILL.md) | skill | Claude, Codex | Trace each failing test to the commit that broke it: when the test was written, whether it passed then, and the first commit where it fails. Bisect without checking anything out, feed each commit to the test container through git archive, cache one whole-file run per commit, skip commits where the test cannot run instead of counting them, and classify the failure as out of date or a regression. |
+| [`failing-test-break-commit-bisect` plugin](./plugins/failing-test-break-commit-bisect/) | plugin | Claude, Codex | Single-skill plugin: failing-test-break-commit-bisect |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries
