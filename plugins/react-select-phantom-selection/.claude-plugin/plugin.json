@@ -1,0 +1,12 @@
+{
+  "name": "react-select-phantom-selection",
+  "version": "1.0.0",
+  "description": "Fix a React controlled <select> that shows an option as selected while state holds another value, so clicking it does nothing: when value matches no rendered option, React marks the first non-disabled option selected and the click fires no change event. Render a blank hidden option first.",
+  "author": {
+    "name": "voitta-ai"
+  },
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}
