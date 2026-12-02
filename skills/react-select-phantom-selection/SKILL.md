@@ -123,4 +123,4 @@ before saving.
 
 - React `<select>` docs: https://react.dev/reference/react-dom/components/select
 - react-dom source, `updateOptions` (first non-disabled option fallback): file
-  `packages/react-dom-bindings/src/client/ReactDOMSelect.js` in https://github.com/react/react
+  `packages/react-dom-bindings/src/client/ReactDOMSelect.js` in https://github.com/facebook/react

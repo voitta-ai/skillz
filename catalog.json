@@ -1494,6 +1494,15 @@
         "codex"
       ],
       "summary": "Try a run: step of a GitHub Actions job that the pull request shows as skipped, because the job runs only on a release, a tag or the default branch: make the step extractable (a name, and no expressions in the script), write a fake of the publishing CLI that records its arguments and fails when the call could not have worked, run the step's own text taken from the workflow file locally, then on a real runner through a temporary push-triggered workflow on the pull request branch, remove that workflow, and say what the dry run did not cover."
+    },
+    {
+      "name": "react-select-phantom-selection",
+      "path": "skills/react-select-phantom-selection/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Fix a React controlled <select> (often a filtered or searchable picker) that highlights an option while state holds a different value, so clicking it fires no change and Save keeps the old value: when value matches no rendered option, React's updateOptions marks the first non-disabled option selected, and the browser sends no change for a click on an already-selected option. Render a blank <option value=\"\" hidden /> first while the value can be missing, show the current value beside the picker, and verify the fallback with a short jsdom script."
     }
   ],
   "collections": [
@@ -1684,7 +1693,8 @@
         "guarantee-path-census",
         "failing-test-break-commit-bisect",
         "llm-traffic-record-replay",
-        "github-actions-release-step-dry-run"
+        "github-actions-release-step-dry-run",
+        "react-select-phantom-selection"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -3738,6 +3748,19 @@
         "github-actions-release-step-dry-run"
       ],
       "summary": "Single-skill plugin: github-actions-release-step-dry-run."
+    },
+    {
+      "name": "react-select-phantom-selection",
+      "claude_manifest": "plugins/react-select-phantom-selection/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/react-select-phantom-selection/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "react-select-phantom-selection"
+      ],
+      "summary": "Single-skill plugin: react-select-phantom-selection."
     }
   ],
   "defaults": {

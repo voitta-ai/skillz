@@ -795,6 +795,11 @@
       "name": "github-actions-release-step-dry-run",
       "source": "./plugins/github-actions-release-step-dry-run/",
       "description": "Dry-run one step of a release-gated GitHub Actions job before any release exists: take the step's own text out of the workflow file and run it against a fake CLI that records its arguments, first on your machine and then on a real runner through a temporary push-triggered workflow on the pull request branch."
+    },
+    {
+      "name": "react-select-phantom-selection",
+      "source": "./plugins/react-select-phantom-selection/",
+      "description": "Fix a React controlled <select> that shows an option as selected while state holds another value, so clicking it does nothing: when value matches no rendered option, React marks the first non-disabled option selected and the click fires no change event. Render a blank hidden option first."
     }
   ]
 }
