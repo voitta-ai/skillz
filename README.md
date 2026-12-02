@@ -350,6 +350,8 @@ environments and older Codex versions.
 | [`llm-traffic-record-replay` plugin](./plugins/llm-traffic-record-replay/) | plugin | Claude, Codex | Single-skill plugin: llm-traffic-record-replay |
 | [github-actions-release-step-dry-run](./skills/github-actions-release-step-dry-run/SKILL.md) | skill | Claude, Codex | Dry-run one step of a release-gated GitHub Actions job before any release exists: take the step's own text out of the workflow file and run it against a fake CLI that records its arguments, first on your machine and then on a real runner through a temporary push-triggered workflow on the pull request branch. |
 | [`github-actions-release-step-dry-run` plugin](./plugins/github-actions-release-step-dry-run/) | plugin | Claude, Codex | Single-skill plugin: github-actions-release-step-dry-run |
+| [react-select-phantom-selection](./skills/react-select-phantom-selection/SKILL.md) | skill | Claude, Codex | Fix a React controlled `<select>` that shows an option as selected while state holds another value, so clicking it does nothing: when value matches no rendered option, React marks the first non-disabled option selected and the click fires no change event. Render a blank hidden option first. |
+| [`react-select-phantom-selection` plugin](./plugins/react-select-phantom-selection/) | plugin | Claude, Codex | Single-skill plugin: react-select-phantom-selection |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries
