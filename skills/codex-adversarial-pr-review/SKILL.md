@@ -451,17 +451,28 @@ Three more shapes, all seen on agent-authored PRs in bulk sweeps:
 
    Since 1.8.0 the script refuses such an answer itself. The Codex prompt
    allows an answer without findings only as `approve`, so an answer counts as
-   a review when its verdict is `approve`, or when at least one finding sits
-   on a file the PR changes (`isReview()`). Otherwise the script asks again,
+   a review when its verdict is `approve`, or when at least one finding names
+   a real file: a file the PR changes (a deleted one counts), or a regular
+   file inside the checkout (`isReview()`). Otherwise the script asks again,
    up to three times, and then fails without a payload, so the next run takes
    the PR again. Each refused answer prints `note: attempt N returned ... not
-   a review` to stderr. The rule also catches a variant that the grep below
-   misses, because it is not zero findings: the model's preamble returned as
-   the one "finding", anchored on `.` or on no real file. In one day of runs,
-   4 of 10 answers were of these two kinds, and 19 of 517 payloads saved by
-   earlier versions had a `needs-attention` verdict and no finding at all.
-   The cost of the rule: a review whose only findings are on files outside
-   the PR is refused too.
+   a review` to stderr.
+
+   The rule also catches a variant that the grep below misses, because it is
+   not zero findings: the model's preamble returned as the one "finding", on
+   a path that is no file. Among 523 payloads saved by earlier versions, 19
+   had a `needs-attention` verdict and no finding at all, and 16 more had
+   only such a preamble, with titles like "Plan: inspect diff and tests", on
+   the paths `(repo)`, `(planning)`, `n/a`, `TBD`, `global`, `_meta` and `.`.
+   In one later day of runs, 4 of 10 answers were of these two kinds.
+
+   A finding on a real file that the PR does not change still counts, so
+   gotcha 1 holds: a review whose only finding is on such a file (a caller
+   that the change breaks, a probe that the change outgrows) is kept and
+   rolled up into the body. Two of 481 saved reviews with findings were of
+   that kind, and a rule that asked for a file the PR changes would have
+   refused both. A path written as `./a/b`, or as an absolute path inside the
+   checkout, is read as `a/b`.
 
    For payloads saved by a version before 1.8.0, grep for planning tells
    before trusting a batch's "clean" set:

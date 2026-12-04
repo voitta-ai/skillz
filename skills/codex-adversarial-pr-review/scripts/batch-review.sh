@@ -77,8 +77,11 @@ while IFS=$'\t' read -r n _base _ref oid; do
     was=$(jq -r .commit_id "$p")
     if [ "$was" != "$oid" ]; then
       mv "$p" "$OUT/stale/pr-$n.$was.json"; echo "stale $n (head moved since its payload)"
-    elif jq -r '.body' "$p" | grep -q '^## Codex Adversarial Review — needs-attention' \
-         && ! jq -r '[.body, (.comments[]?.body)] | join("\n")' "$p" | grep -q '_(confidence '; then
+    # No pipe into `grep -q` in the two tests below. Under pipefail a grep that leaves at its first match
+    # fails the pipeline once jq has more than a pipe buffer still to write, and the `!` would then read a
+    # large, real review as one with no finding.
+    elif grep -q '^## Codex Adversarial Review — needs-attention' < <(jq -r '.body' "$p") \
+         && ! grep -q '_(confidence ' < <(jq -r '[.body, (.comments[]?.body)] | join("\n")' "$p"); then
       # "needs-attention" with no finding is the model's plan, saved by an older version: not a review.
       mv "$p" "$OUT/stale/pr-$n.$was.empty.json"; echo "stale $n (its payload has a verdict and no finding)"
     fi
