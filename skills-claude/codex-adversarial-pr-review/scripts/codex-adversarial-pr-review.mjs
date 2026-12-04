@@ -33,6 +33,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const MARKER = "codex-adversarial-review";
 
@@ -48,7 +49,8 @@ function parseArgs(argv) {
     focus: "",
     fetch: false,
     dryRun: false,
-    json: false
+    json: false,
+    selfCheck: false
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -65,11 +67,12 @@ function parseArgs(argv) {
       case "--fetch": opts.fetch = true; break;
       case "--dry-run": opts.dryRun = true; break;
       case "--json": opts.json = true; break;
+      case "--self-check": opts.selfCheck = true; break;
       default:
         throw new Error(`Unknown argument: ${arg}`);
     }
   }
-  if (!opts.pr) {
+  if (!opts.pr && !opts.selfCheck) {
     throw new Error("--pr <N> is required.");
   }
   return opts;
@@ -367,8 +370,96 @@ function postReview(repo, pr, review) {
   }
 }
 
+// Every path the PR's diff names, on either side, so a finding on a deleted file still counts.
+function changedFiles(diffText) {
+  const retval = new Set();
+  for (const text of diffText.split("\n")) {
+    const m = /^diff --git a\/(.+) b\/(.+)$/.exec(text);
+    if (m) {
+      retval.add(m[1]);
+      retval.add(m[2]);
+    }
+  }
+  return retval;
+}
+
+// The path a finding names, relative to the checkout: "a/b", "./a/b" and an absolute path inside the
+// checkout all give "a/b". Null for no path, for the checkout itself (".") and for a path that leaves it.
+function repoRelative(repoDir, file) {
+  let retval = null;
+  if (typeof file === "string" && file.length > 0) {
+    const rel = path.relative(repoDir, path.resolve(repoDir, file));
+    if (rel.length > 0 && rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel)) {
+      retval = rel;
+    }
+  }
+  return retval;
+}
+
+function isRegularFile(target) {
+  let retval = false;
+  try {
+    retval = fs.statSync(target).isFile();
+  } catch (err) {
+    retval = false;
+  }
+  return retval;
+}
+
+// The model sometimes ends its turn right after announcing what it will do. The answer is then
+// schema-valid JSON that reads like a review and says nothing: "needs-attention" with the plan as its
+// summary and no finding, or with one "finding" that is the preamble, on a path that is no file: ".",
+// "(repo)", "n/a", "TBD", "global". The prompt allows an answer without findings only as "approve".
+// So an answer is a review when it is "approve", or when at least one finding names a real file: a
+// file the PR changes (a deleted one counts), or a regular file inside the checkout. The second half
+// keeps the review whose only finding is on a file the PR does not change, such as a caller that the
+// change breaks.
+function isReview(result, changed, repoDir) {
+  const findings = Array.isArray(result.findings) ? result.findings : [];
+  const grounded = findings.filter((f) => {
+    const rel = repoRelative(repoDir, f.file);
+    const retval = rel !== null && (changed.has(rel) || isRegularFile(path.join(repoDir, rel)));
+    return retval;
+  }).length;
+  const retval = result.verdict === "approve" || grounded > 0;
+  return retval;
+}
+
+function selfCheck() {
+  // The checkout of the cases is this script's own directory, and this script is its one known file.
+  const self = fileURLToPath(import.meta.url);
+  const repoDir = path.dirname(self);
+  const here = path.basename(self);
+  const changed = changedFiles("diff --git a/src/A.java b/src/A.java\n--- a/src/A.java\n+++ b/src/A.java\ndiff --git a/old.txt b/old.txt\n");
+  const cases = [
+    [false, { verdict: "needs-attention", findings: [] }],
+    [false, { verdict: "needs-attention", findings: [{ file: "." }] }],
+    [false, { verdict: "needs-attention", findings: [{ file: "(repo)" }] }],
+    [false, { verdict: "needs-attention", findings: [{ file: "n/a" }] }],
+    [false, { verdict: "needs-attention", findings: [{}] }],
+    [false, { verdict: "needs-attention", findings: [{ file: "src/Elsewhere.java" }] }],
+    [false, { verdict: "needs-attention", findings: [{ file: path.join("..", "elsewhere", here) }] }],
+    [false, { verdict: "needs-attention", findings: [{ file: path.join(path.dirname(repoDir), "x", here) }] }],
+    [true, { verdict: "needs-attention", findings: [{ file: "." }, { file: "src/A.java" }] }],
+    [true, { verdict: "needs-attention", findings: [{ file: "./src/A.java" }] }],
+    [true, { verdict: "needs-attention", findings: [{ file: path.join(repoDir, "src", "A.java") }] }],
+    [true, { verdict: "needs-attention", findings: [{ file: "old.txt" }] }],
+    [true, { verdict: "needs-attention", findings: [{ file: here }] }],
+    [true, { verdict: "needs-attention", findings: [{ file: self }] }],
+    [true, { verdict: "approve", findings: [] }]
+  ];
+  const bad = cases.filter(([want, result]) => isReview(result, changed, repoDir) !== want);
+  process.stdout.write(bad.length === 0 ? `self-check: ok, ${cases.length} cases\n` : `self-check: FAILED ${JSON.stringify(bad)}\n`);
+  const retval = bad.length === 0 ? 0 : 1;
+  return retval;
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
+  if (opts.selfCheck) {
+    process.exitCode = selfCheck();
+    return;
+  }
   const repo = getRepoSlug(opts.repo, opts.repoDir);
   const meta = getPrMeta(opts.repo, opts.pr);
   const base = opts.base || `origin/${meta.baseRefName}`;
@@ -379,9 +470,26 @@ function main() {
   }
 
   const companion = findCompanion();
-  const result = runReview(companion, opts.repoDir, base, opts.model, opts.focus);
   const diffText = run("gh", ["pr", "diff", String(opts.pr), "--repo", repo]);
   const commentable = commentableLines(diffText);
+  const changed = changedFiles(diffText);
+  // Ask again when the answer is not a review (see isReview), and fail loudly if it keeps coming, so
+  // that no payload is written and the next run takes the PR again.
+  let result = null;
+  for (let attempt = 1; attempt <= 3 && !result; attempt += 1) {
+    const candidate = runReview(companion, opts.repoDir, base, opts.model, opts.focus);
+    if (isReview(candidate, changed, opts.repoDir)) {
+      result = candidate;
+    } else {
+      const count = Array.isArray(candidate.findings) ? candidate.findings.length : 0;
+      process.stderr.write(
+        `note: attempt ${attempt} returned "${candidate.verdict}" with ${count} finding(s), none on a real file: not a review\n`
+      );
+    }
+  }
+  if (!result) {
+    throw new Error("Codex returned no review in 3 attempts: no answer had a finding on a real file.");
+  }
   const { review, counts } = buildReview(result, commentable, opts, headOid);
 
   if (opts.dryRun) {
