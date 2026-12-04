@@ -48,7 +48,8 @@ function parseArgs(argv) {
     focus: "",
     fetch: false,
     dryRun: false,
-    json: false
+    json: false,
+    selfCheck: false
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -65,11 +66,12 @@ function parseArgs(argv) {
       case "--fetch": opts.fetch = true; break;
       case "--dry-run": opts.dryRun = true; break;
       case "--json": opts.json = true; break;
+      case "--self-check": opts.selfCheck = true; break;
       default:
         throw new Error(`Unknown argument: ${arg}`);
     }
   }
-  if (!opts.pr) {
+  if (!opts.pr && !opts.selfCheck) {
     throw new Error("--pr <N> is required.");
   }
   return opts;
@@ -367,8 +369,53 @@ function postReview(repo, pr, review) {
   }
 }
 
+// Every path the PR's diff names, on either side, so a finding on a deleted file still counts.
+function changedFiles(diffText) {
+  const retval = new Set();
+  for (const text of diffText.split("\n")) {
+    const m = /^diff --git a\/(.+) b\/(.+)$/.exec(text);
+    if (m) {
+      retval.add(m[1]);
+      retval.add(m[2]);
+    }
+  }
+  return retval;
+}
+
+// The model sometimes ends its turn right after announcing what it will do. The answer is then
+// schema-valid JSON that reads like a review and says nothing: "needs-attention" with the plan as its
+// summary and no finding, or with one "finding" that is the preamble, anchored on "." or on no real
+// file. The prompt allows an answer without findings only as "approve". So an answer is a review when
+// it is "approve", or when at least one finding sits on a file the PR changes.
+function isReview(result, changed) {
+  const findings = Array.isArray(result.findings) ? result.findings : [];
+  const grounded = findings.filter((f) => changed.has(f.file)).length;
+  const retval = result.verdict === "approve" || grounded > 0;
+  return retval;
+}
+
+function selfCheck() {
+  const changed = changedFiles("diff --git a/src/A.java b/src/A.java\n--- a/src/A.java\n+++ b/src/A.java\ndiff --git a/old.txt b/old.txt\n");
+  const cases = [
+    [false, { verdict: "needs-attention", findings: [] }],
+    [false, { verdict: "needs-attention", findings: [{ file: "." }] }],
+    [false, { verdict: "needs-attention", findings: [{ file: "src/Elsewhere.java" }] }],
+    [true, { verdict: "needs-attention", findings: [{ file: "." }, { file: "src/A.java" }] }],
+    [true, { verdict: "needs-attention", findings: [{ file: "old.txt" }] }],
+    [true, { verdict: "approve", findings: [] }]
+  ];
+  const bad = cases.filter(([want, result]) => isReview(result, changed) !== want);
+  process.stdout.write(bad.length === 0 ? `self-check: ok, ${cases.length} cases\n` : `self-check: FAILED ${JSON.stringify(bad)}\n`);
+  const retval = bad.length === 0 ? 0 : 1;
+  return retval;
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
+  if (opts.selfCheck) {
+    process.exitCode = selfCheck();
+    return;
+  }
   const repo = getRepoSlug(opts.repo, opts.repoDir);
   const meta = getPrMeta(opts.repo, opts.pr);
   const base = opts.base || `origin/${meta.baseRefName}`;
@@ -379,9 +426,26 @@ function main() {
   }
 
   const companion = findCompanion();
-  const result = runReview(companion, opts.repoDir, base, opts.model, opts.focus);
   const diffText = run("gh", ["pr", "diff", String(opts.pr), "--repo", repo]);
   const commentable = commentableLines(diffText);
+  const changed = changedFiles(diffText);
+  // Ask again when the answer is not a review (see isReview), and fail loudly if it keeps coming, so
+  // that no payload is written and the next run takes the PR again.
+  let result = null;
+  for (let attempt = 1; attempt <= 3 && !result; attempt += 1) {
+    const candidate = runReview(companion, opts.repoDir, base, opts.model, opts.focus);
+    if (isReview(candidate, changed)) {
+      result = candidate;
+    } else {
+      const count = Array.isArray(candidate.findings) ? candidate.findings.length : 0;
+      process.stderr.write(
+        `note: attempt ${attempt} returned "${candidate.verdict}" with ${count} finding(s), none on a file this PR changes: not a review\n`
+      );
+    }
+  }
+  if (!result) {
+    throw new Error("Codex returned no review in 3 attempts: no answer had a finding on a file this PR changes.");
+  }
   const { review, counts } = buildReview(result, commentable, opts, headOid);
 
   if (opts.dryRun) {

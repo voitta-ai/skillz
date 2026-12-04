@@ -7,17 +7,29 @@
 # Usage:
 #   batch-review.sh --repo owner/name --repo-dir /path/to/checkout --out DIR \
 #                   [--workers N] [--base origin/main] [--min-confidence 0.75] \
-#                   [--author LOGIN | --prs "1 2 3"] [--focus TEXT]
+#                   [--author LOGIN | --prs "1 2 3"] [--focus TEXT] \
+#                   [--focus-cmd CMD] [--limit N]
 #
 # Then inspect DIR/payloads/pr-N.json and post with post-batch.sh (or by hand).
 #
-# Resumable: a PR whose payload already exists is skipped. An interrupted run
-# leaves a zero-byte payload, which is treated as absent.
+# Resumable: a PR whose payload exists at its current head is skipped. A payload
+# made at an older head, and one that says "needs-attention" with no finding (the
+# model's plan, saved by a version without the not-a-review check), move to
+# DIR/stale/ and the PR is reviewed again. An interrupted run leaves a zero-byte
+# payload, which is treated as absent.
+#
+# --focus-cmd CMD  runs `CMD <owner/name> <number>` before each review and adds
+#                  its stdout to the focus text: the place for what differs per PR
+#                  or per repo (the PR's stated intent, a repo's review notes).
+# --limit N        reviews at most N PRs in this run, newest first; the rest stay
+#                  for the next run. For a scheduled run that must end soon.
 set -uo pipefail
 
-REPO=""; REPO_DIR=""; OUT=""; WORKERS=3; BASE=""; MINCONF=0.75; AUTHOR=""; PRS=""; FOCUS=""
+REPO=""; REPO_DIR=""; OUT=""; WORKERS=3; BASE=""; MINCONF=0.75; AUTHOR=""; PRS=""; FOCUS=""; FOCUS_CMD=""; LIMIT=""
 while [ $# -gt 0 ]; do
   case "$1" in
+    --focus-cmd) FOCUS_CMD=$2; shift 2;;
+    --limit) LIMIT=$2; shift 2;;
     --repo) REPO=$2; shift 2;;
     --repo-dir) REPO_DIR=$2; shift 2;;
     --out) OUT=$2; shift 2;;
@@ -36,7 +48,7 @@ done
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REVIEW=$HERE/codex-adversarial-pr-review.mjs
-mkdir -p "$OUT/payloads" "$OUT/logs" "$OUT/wt"
+mkdir -p "$OUT/payloads" "$OUT/logs" "$OUT/wt" "$OUT/stale"
 
 # Resolve the PR set to (number, headRef, headOid) up front so every worker reads
 # a static table instead of re-querying the API.
@@ -56,14 +68,40 @@ sort -rn -o "$OUT/meta.tsv" "$OUT/meta.tsv"
 cut -f1 "$OUT/meta.tsv" > "$OUT/prs.txt"
 echo "resolved $(wc -l < "$OUT/prs.txt" | tr -d ' ') PRs"
 
+# What still needs a review at its current head. A payload made at an older head
+# is not this head's review: it is set aside, so the PR is reviewed again.
+: > "$OUT/todo.txt"
+while IFS=$'\t' read -r n _base _ref oid; do
+  p="$OUT/payloads/pr-$n.json"
+  if [ -s "$p" ]; then
+    was=$(jq -r .commit_id "$p")
+    if [ "$was" != "$oid" ]; then
+      mv "$p" "$OUT/stale/pr-$n.$was.json"; echo "stale $n (head moved since its payload)"
+    elif jq -r '.body' "$p" | grep -q '^## Codex Adversarial Review — needs-attention' \
+         && ! jq -r '[.body, (.comments[]?.body)] | join("\n")' "$p" | grep -q '_(confidence '; then
+      # "needs-attention" with no finding is the model's plan, saved by an older version: not a review.
+      mv "$p" "$OUT/stale/pr-$n.$was.empty.json"; echo "stale $n (its payload has a verdict and no finding)"
+    fi
+  fi
+  if [ -s "$p" ]; then echo "skip $n (done)"; continue; fi
+  echo "$n" >> "$OUT/todo.txt"
+done < "$OUT/meta.tsv"
+TODO_ALL=$(wc -l < "$OUT/todo.txt" | tr -d ' ')
+if [ -n "$LIMIT" ]; then
+  head -n "$LIMIT" "$OUT/todo.txt" > "$OUT/todo.tmp" && mv "$OUT/todo.tmp" "$OUT/todo.txt"
+fi
+echo "to review now: $(wc -l < "$OUT/todo.txt" | tr -d ' ') of $TODO_ALL without a review at their head"
+
 # One fetch of every head ref, so the per-PR checkouts are local and offline.
 # A read loop, not mapfile: macOS ships bash 3.2, where mapfile does not exist
 # and this step used to fail quietly, leaving every head pushed after the
 # clone to die with "FAIL checkout N".
+# The base refs are fetched too: a stale origin/<base> makes `--scope branch` diff
+# the PR against an old base, which once turned a 7-file PR into 17,730 files.
 SPECS=()
 while IFS= read -r h; do
   [ -n "$h" ] && SPECS+=("+refs/heads/$h:refs/remotes/origin/$h")
-done < <(cut -f3 "$OUT/meta.tsv")
+done < <(cut -f2,3 "$OUT/meta.tsv" | tr '\t' '\n' | sort -u)
 if [ ${#SPECS[@]} -gt 0 ]; then
   git -C "$REPO_DIR" fetch origin "${SPECS[@]}" >/dev/null 2>&1
 fi
@@ -88,8 +126,14 @@ worker() {
       echo "[$slot] FAIL checkout $n"; continue
     fi
     echo "[$slot] start $n"
+    local focus=$FOCUS extra=""
+    if [ -n "$FOCUS_CMD" ]; then
+      extra=$("$FOCUS_CMD" "$REPO" "$n" 2> "$OUT/logs/pr-$n.focus.err")
+      [ -z "$extra" ] || focus="${focus:+$focus
+}$extra"
+    fi
     if node "$REVIEW" --pr "$n" --repo "$REPO" --repo-dir "$wt" --base "$base" \
-         --min-confidence "$MINCONF" ${FOCUS:+--focus "$FOCUS"} --dry-run \
+         --min-confidence "$MINCONF" ${focus:+--focus "$focus"} --dry-run \
          > "$OUT/payloads/pr-$n.json" 2> "$OUT/logs/pr-$n.log"; then
       echo "[$slot] ok $n"
     else
@@ -99,7 +143,7 @@ worker() {
   done
 }
 
-ALL=($(cat "$OUT/prs.txt"))
+ALL=($(cat "$OUT/todo.txt"))
 for s in $(seq 1 "$WORKERS"); do
   chunk=()
   for ((i=s-1; i<${#ALL[@]}; i+=WORKERS)); do chunk+=("${ALL[$i]}"); done
@@ -107,10 +151,13 @@ for s in $(seq 1 "$WORKERS"); do
 done
 wait
 
-done_n=$(find "$OUT/payloads" -name 'pr-*.json' -size +0 | wc -l | tr -d ' ')
-all_n=$(wc -l < "$OUT/prs.txt" | tr -d ' ')
-echo "DONE $done_n/$all_n payloads in $OUT/payloads"
-[ "$done_n" = "$all_n" ] || echo "re-run to retry the missing ones (it resumes)"
+made=0
+for n in ${ALL[@]+"${ALL[@]}"}; do
+  [ -s "$OUT/payloads/pr-$n.json" ] && made=$((made+1))
+done
+echo "DONE $made/${#ALL[@]} reviews this run; payloads in $OUT/payloads"
+[ "$made" = "${#ALL[@]}" ] || echo "re-run to retry the missing ones (it resumes)"
+[ "$TODO_ALL" = "${#ALL[@]}" ] || echo "$((TODO_ALL - ${#ALL[@]})) more left for the next run (--limit $LIMIT)"
 
 # ponytail: worktrees are left in place so a re-run resumes cheaply.
 # Remove them with: git -C "$REPO_DIR" worktree remove --force "$OUT/wt/wN"

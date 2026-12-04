@@ -20,8 +20,8 @@ description: |
   degenerate-output shapes (plan-only "zero findings", quiet background-launch
   failure) to judge before posting.
 author: Claude Code
-version: 1.7.2
-date: 2026-10-01
+version: 1.8.0
+date: 2026-12-04
 source: https://github.com/voitta-ai/skillz
 source_file: skills/codex-adversarial-pr-review/SKILL.md
 ---
@@ -83,6 +83,8 @@ node skills/codex-adversarial-pr-review/scripts/codex-adversarial-pr-review.mjs 
 - `--focus` — extra adversarial focus text passed through to Codex.
 - `--fetch` — `git fetch origin <base>` before reviewing.
 - `--dry-run` — print the review payload as JSON; post nothing.
+- `--self-check` — run the built-in cases of the not-a-review rule (gotcha 8)
+  and exit non-zero on a mismatch. Needs no PR and calls nothing.
 
 Always `--dry-run` first to inspect what would be posted.
 
@@ -125,15 +127,35 @@ scripts/post-batch.sh --repo owner/name --out /tmp/review
 
 Budget roughly **90s per PR**, divided by `--workers`.
 
+Two more options of `batch-review.sh`:
+
+- `--focus-cmd CMD` gives each PR its own focus text, where `--focus TEXT`
+  gives every PR the same one. Before each review the script runs
+  `CMD <owner/name> <number>` and appends its stdout to the focus. Use it for
+  what differs per PR or per repository: the PR's title and description, as
+  the stated intent to compare the diff with, or a repository's review notes.
+  The command's stderr goes to `OUT/logs/pr-N.focus.err`. Text taken from the
+  PR is the author's text: have the command fence it and label it as data, so
+  the reviewer does not follow an instruction that appears in it.
+- `--limit N` reviews at most N PRs in this run, highest PR number first, and
+  leaves the rest for the next run. It is for a scheduled run that must end
+  soon. `OUT/todo.txt` lists what the run started.
+
 How it stays out of its own way:
 
 - **Detached worktrees, one per worker.** Each worker checks out the PR head
   *OID* detached, so it never fights "branch is already checked out", creates no
   local branches, and leaves the operator's own checkout alone.
-- **One fetch up front** of every head ref, so per-PR checkouts are local.
-- **Resumable.** A PR with a non-empty payload is skipped, so a killed run is
-  fixed by re-running. An interrupted review leaves a *zero-byte* payload, which
-  is why the emptiness check is `-s` / `-size +0` and not mere existence.
+- **One fetch up front** of every head ref and every base ref, so per-PR
+  checkouts are local and `--scope branch` diffs against the current base. A
+  stale `origin/<base>` once turned a 7-file PR into a 17,730-file diff.
+- **Resumable.** A PR with a non-empty payload at its current head is skipped,
+  so a killed run is fixed by re-running. An interrupted review leaves a
+  *zero-byte* payload, which is why the emptiness check is `-s` / `-size +0`
+  and not mere existence. A payload made at an older head moves to
+  `OUT/stale/` and the PR is reviewed again (gotcha 7). So does a payload that
+  says `needs-attention` and has no finding, which a version before 1.8.0
+  could save (gotcha 8).
 - **Round-robin chunking**, not a work queue — the PRs are known up front and
   bash job control is the whole scheduler.
 
@@ -426,7 +448,23 @@ Three more shapes, all seen on agent-authored PRs in bulk sweeps:
    planning language* as a failed run and re-run it. One diff re-run three
    times produced three different outcomes (plan-only, parse failure, real
    findings), so a single run's shape is evidence about the run, not the diff.
-   Grep payloads for planning tells before trusting a batch's "clean" set:
+
+   Since 1.8.0 the script refuses such an answer itself. The Codex prompt
+   allows an answer without findings only as `approve`, so an answer counts as
+   a review when its verdict is `approve`, or when at least one finding sits
+   on a file the PR changes (`isReview()`). Otherwise the script asks again,
+   up to three times, and then fails without a payload, so the next run takes
+   the PR again. Each refused answer prints `note: attempt N returned ... not
+   a review` to stderr. The rule also catches a variant that the grep below
+   misses, because it is not zero findings: the model's preamble returned as
+   the one "finding", anchored on `.` or on no real file. In one day of runs,
+   4 of 10 answers were of these two kinds, and 19 of 517 payloads saved by
+   earlier versions had a `needs-attention` verdict and no finding at all.
+   The cost of the rule: a review whose only findings are on files outside
+   the PR is refused too.
+
+   For payloads saved by a version before 1.8.0, grep for planning tells
+   before trusting a batch's "clean" set:
 
    ```bash
    jq -r 'select((.comments|length)==0) | .body' OUT/payloads/pr-*.json \
