@@ -28,8 +28,9 @@ newest diff. Each round you need to:
   others' — so you don't repeat feedback already given, don't miss
   prior context, and don't lose track of items that were promised
   but not yet addressed.
-- Diff only the *new* commits since your last review so you don't
-  re-review code you already approved.
+- Review only what the PR itself changed since the head you last
+  reviewed (step 6), so you don't re-review code you already approved
+  or base-branch changes that the author merged in.
 - Leave structured feedback (REQUEST_CHANGES if anything blocks,
   COMMENT if observations only, APPROVE if done).
 - Wait for the author to push and respond, then re-evaluate.
@@ -418,8 +419,9 @@ When a host genuinely cannot self-schedule, handle it with the
      /review-pr-loop <N>`,
    - states plainly that this is a host limitation, **not** loop
      completion, approval, merge, or close,
-   - records the current anchor (your last-review `submitted_at`, or
-     `none`) so the operator can see where the loop paused. The
+   - records the current anchor (your last review's `commit_id` and
+     `submitted_at`, or `none`) so the operator can see where the loop
+     paused. The
      resumed run re-derives all state from GitHub, so no local state
      file is needed — the anchor is informational.
 
@@ -697,7 +699,7 @@ Iteration 1:
 Iteration 2 (after author push):
 - Re-read issue #16 (still same).
 - Read prior reviews (round 1 by me + 1 author reply).
-- New commits since my last review = 1.
+- Delta since the head I last reviewed (step 6) = 1 new commit.
 - Verify the two prior blocking findings are addressed by the
   new commit.
 - Find: blocking — top-level rebind retroactively erases an

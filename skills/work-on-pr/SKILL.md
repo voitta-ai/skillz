@@ -178,11 +178,13 @@ command (see "Hosts that cannot self-schedule").
        `headRefOid`. GitHub keeps `reviewDecision` at `APPROVED` after
        new pushes unless the repo dismisses stale approvals, so a
        commit pushed after the approval (a nit fix too) is unreviewed.
-       Then do not report success or "ready to merge": tell the user
-       which commits the approval does not cover, and keep watching.
+       Then do not report success or "ready to merge": tell the user,
+       once per head, which commits the approval does not cover, and
+       keep watching.
      - Or an issue comment whose body matches
        `/\b(lgtm|ship it|approved|approve)\b/i` from a maintainer →
-       stop.
+       stop. A comment carries no commit, so it counts only if you
+       pushed nothing after it.
    - **Codex exit — a clean adversarial review.** When this loop
      drives its own review via step 7, the codex side can never
      produce a GitHub approval: if the posting identity is the PR
@@ -998,7 +1000,8 @@ Iteration 3 (270s later):
   ...)`
 
 Iteration 8:
-- Latest review state == APPROVED → exit. Final summary:
+- Latest review state == APPROVED, and its commit_id == headRefOid
+  → exit. Final summary:
   "PR #20 approved by @reviewer in 7 rounds. Ready to merge."
 
 ### Example: issue-mode invocation
