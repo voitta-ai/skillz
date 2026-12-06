@@ -178,9 +178,8 @@ command (see "Hosts that cannot self-schedule").
        `headRefOid`. GitHub keeps `reviewDecision` at `APPROVED` after
        new pushes unless the repo dismisses stale approvals, so a
        commit pushed after the approval (a nit fix too) is unreviewed.
-       Then do not report success or "ready to merge": name the
-       unreviewed commits, re-request the reviewer's review, and keep
-       watching.
+       Then do not report success or "ready to merge": tell the user
+       which commits the approval does not cover, and keep watching.
      - Or an issue comment whose body matches
        `/\b(lgtm|ship it|approved|approve)\b/i` from a maintainer →
        stop.

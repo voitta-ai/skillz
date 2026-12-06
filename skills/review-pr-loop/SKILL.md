@@ -219,22 +219,33 @@ iteration:
 
      ```bash
      BASE=<baseRefName>; HEAD_SHA=<headRefOid>; LAST=<anchor commit_id>
-     git fetch origin "$BASE" "$HEAD_SHA" "$LAST"
-     M=$(git merge-base "$HEAD_SHA" "origin/$BASE")
-     T=$(git merge-tree --write-tree "$LAST" "$M" | head -1)
-     git diff "$T" "$HEAD_SHA"
+     git fetch origin "$BASE" "$HEAD_SHA"
+     git fetch origin "$LAST"   # its own fetch: one missing SHA fails the whole fetch
+     if git cat-file -e "$LAST^{commit}"; then
+       M=$(git merge-base "$HEAD_SHA" "origin/$BASE")
+       out=$(git merge-tree --write-tree "$LAST" "$M"); rc=$?
+       T=$(printf '%s\n' "$out" | sed -n 1p)
+       echo "merge-tree exit $rc"   # 1: conflicts, listed after line 1 of $out
+       git diff "$T" "$HEAD_SHA"
+     else
+       echo "$LAST is gone: review the whole PR diff, as in round 1"
+     fi
      ```
 
      `T` is the tree of `LAST` merged with the newest base commit that
      the head contains, so the diff holds only the author's own
      change. It is empty after a push that only rebased or only merged
-     the base branch.
+     the base branch. Keep `rc` out of a pipe: `| head -1` would
+     report the exit status of `head`.
    - When `merge-tree` exits 1, `LAST` conflicts with the base. The
      conflicted files then show conflict markers on the left and the
      author's resolution on the right. Read that resolution in full.
-   - A force-push removes `LAST` from the branch, but GitHub still
-     serves it: `git fetch origin <sha>` gets it. If the fetch fails,
-     review the whole PR diff, as in round 1.
+     `merge-tree` also exits 1 when `LAST` is not a valid commit, which
+     is why the snippet checks `LAST` first.
+   - A force-push removes `LAST` from the branch, but github.com still
+     serves it: `git fetch origin <sha>` gets it. If the fetch fails
+     and the commit is not in the local clone, review the whole PR
+     diff, as in round 1.
    - Base-branch changes that interact with the PR are not in this
      diff. CI on the head is the check for those.
    - For each prior finding of yours not yet resolved, check whether
