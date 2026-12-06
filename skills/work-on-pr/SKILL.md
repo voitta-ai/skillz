@@ -3,8 +3,8 @@ name: work-on-pr
 description: |
   Iteratively work on a GitHub pull request as the author. Watch for new review comments, issue comments, and inline threads; if nothing new exists yet, wait and re-check instead of exiting. For each actionable item, implement the fix in the PR worktree, run relevant tests, commit and push, then reply with a summary and commit SHA. Continue until the PR is approved, merged or closed, or the user stops the loop. Also accepts an issue reference instead of a PR: in that case the skill creates the PR (if absent), guarantees the PR body contains `Closes #<issue>`, and then enters the watch loop. A bare problem statement works too — the skill opens the issue first, then takes the issue path. Optionally drives its own reviewer by running `codex-adversarial-pr-review` on the PR each round, so the loop closes without a second human. Use when you want the agent to own the start-PR or address-test-push-reply-wait cycle across multiple review rounds rather than handling a single review comment.
 author: Claude Code
-version: 1.14.0
-date: 2026-10-09
+version: 1.15.0
+date: 2026-12-06
 source: https://github.com/voitta-ai/skillz
 source_file: skills/work-on-pr/SKILL.md
 ---
@@ -170,10 +170,17 @@ command (see "Hosts that cannot self-schedule").
 2. **Check exit conditions.** There are two, they are reached
    differently, and they are not interchangeable.
 
-   - **Human exit — an external approval.**
+   - **Human exit — an external approval at the current head.**
      - `reviewDecision == "APPROVED"` → stop, report success.
      - Or fetch latest review: `gh api repos/:owner/:repo/pulls/<N>/reviews`,
        last entry `state == "APPROVED"` → stop.
+     - Both need the approving review's `commit_id` to equal
+       `headRefOid`. GitHub keeps `reviewDecision` at `APPROVED` after
+       new pushes unless the repo dismisses stale approvals, so a
+       commit pushed after the approval (a nit fix too) is unreviewed.
+       Then do not report success or "ready to merge": name the
+       unreviewed commits, re-request the reviewer's review, and keep
+       watching.
      - Or an issue comment whose body matches
        `/\b(lgtm|ship it|approved|approve)\b/i` from a maintainer →
        stop.
@@ -944,7 +951,8 @@ When invoked with an issue reference, additionally expect:
 
 Exit signals:
 
-- `reviewDecision == APPROVED` → summary + stop.
+- `reviewDecision == APPROVED` at the current head (step 2) →
+  summary + stop.
 - PR merged/closed → summary + stop.
 - User says "stop" / interrupts → summary + stop.
 - Step-7 self-review returns zero blocking findings on two
@@ -1129,6 +1137,8 @@ User: "/work-on-pr Issue https://github.com/foo/bar/issues/42"
 - Evidence / Merge danger sections and the fails-first rule adapted from
   [mattpocock/skills](https://github.com/mattpocock/skills) `pr` (itself
   credited to Humanlayer's `show-me`) and `diagnosing-bugs` (MIT).
+- The approval pinned to the head adapted from unpublished
+  orchestrator design notes by [nysos3](https://github.com/nysos3).
 
 ## Related
 
