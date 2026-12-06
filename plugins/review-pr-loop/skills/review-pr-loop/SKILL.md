@@ -3,8 +3,8 @@ name: review-pr-loop
 description: |
   Iteratively review a GitHub pull request across multiple rounds. Each round, read the linked issue(s), prior review comments, issue comments, and inline threads before reviewing only the new diff or the author's latest response. If no author response exists yet, wait and re-check instead of exiting. Leave structured feedback (REQUEST_CHANGES, COMMENT, or APPROVE) and continue until you approve, the PR is merged or closed, or the user stops the loop. Use when you are the reviewer on a non-trivial PR and want the agent to own the back-and-forth review cycle rather than doing a one-shot review.
 author: Claude Code
-version: 1.9.0
-date: 2026-10-09
+version: 1.10.0
+date: 2026-12-06
 source: https://github.com/voitta-ai/skillz
 source_file: skills/review-pr-loop/SKILL.md
 ---
@@ -28,8 +28,9 @@ newest diff. Each round you need to:
   others' — so you don't repeat feedback already given, don't miss
   prior context, and don't lose track of items that were promised
   but not yet addressed.
-- Diff only the *new* commits since your last review so you don't
-  re-review code you already approved.
+- Review only what the PR itself changed since the head you last
+  reviewed (step 6), so you don't re-review code you already approved
+  or base-branch changes that the author merged in.
 - Leave structured feedback (REQUEST_CHANGES if anything blocks,
   COMMENT if observations only, APPROVE if done).
 - Wait for the author to push and respond, then re-evaluate.
@@ -157,7 +158,11 @@ iteration:
 
 3. **Check exit conditions.**
    - `reviewDecision == APPROVED` AND latest APPROVED review is
-     yours → stop, already done.
+     yours AND that review's `commit_id` equals `headRefOid` → stop,
+     already done. An approval of an older head is not done. GitHub
+     keeps `reviewDecision` at `APPROVED` after new pushes unless the
+     repo dismisses stale approvals, so the commits after your
+     approval are unreviewed. Go on to step 4.
    - If this is a self-review and your latest review/comment on the PR
      clearly expresses approval (`LGTM`, `APPROVE`, or equivalent,
      optionally prefixed with a model tag), treat that as goal reached
@@ -166,11 +171,15 @@ iteration:
    - PR merged/closed → stop.
 
 4. **Determine what's new since your last review.**
-   - "Last review anchor" = `submitted_at` of your last review on
-     this PR, or `null` if none.
-   - From `gh api repos/:owner/:repo/pulls/<N>/commits`, list
-     commits added after `anchor`. These define the new diff scope.
-   - From comment surfaces, list author responses since `anchor`.
+   - "Last review anchor" = your last review on this PR, or `null`
+     if none. Keep two of its fields: `commit_id` (the head you
+     reviewed) and `submitted_at`.
+   - New code: `commit_id != headRefOid` AND the step-6 delta is not
+     empty. Do not pick commits by date. A rebase gives every commit
+     a new committer date, so a push that only rebased looks like new
+     work.
+   - From comment surfaces, list author responses since the anchor's
+     `submitted_at`.
    - **Shared-identity caveat (do not identify "author responses" by
      login alone).** Distinguishing the author's posts from your own
      by GitHub login only works when the author and you post under
@@ -185,8 +194,8 @@ iteration:
      response. Reserve the login-based filter for genuinely separate
      identities. See the `docs/pr-review-workflow.md` "GitHub identity
      caveat" and `work-on-pr`.
-   - If there are no new commits and no new author responses since
-     `anchor`, skip the review steps for this pass and go to step 10.
+   - If there is no new code and no new author response since the
+     anchor, skip the review steps for this pass and go to step 10.
 
 5. **First round (no prior review by you)**:
    - Treat the entire PR diff as in scope.
@@ -199,14 +208,58 @@ iteration:
      as input to your synthesis.
 
 6. **Subsequent rounds**:
-   - Diff = commits since your last review:
-     `gh api repos/:owner/:repo/compare/<your-last-review-sha>...<headRefOid>`
+   - Diff = what the PR itself changed since the head you last
+     reviewed (`LAST`, the anchor's `commit_id`). The compare API
+     (`compare/<LAST>...<headRefOid>`) does not give that diff. After
+     the author merges the base branch into the PR, it also shows
+     every base-branch change that the merge brought in. After a
+     rebase, `LAST` is no longer an ancestor of the head, and it shows
+     the base-branch changes plus the whole PR again. Compute the
+     delta in a local clone instead (`merge-tree --write-tree` needs
+     git 2.38 or later):
+
+     ```bash
+     BASE=<baseRefName>; HEAD_SHA=<headRefOid>; LAST=<anchor commit_id>
+     git fetch origin "$BASE" "$HEAD_SHA"
+     git fetch origin "$LAST"   # its own fetch: one missing SHA fails the whole fetch
+     if git cat-file -e "$LAST^{commit}"; then
+       M=$(git merge-base "$HEAD_SHA" "origin/$BASE")
+       out=$(git merge-tree --write-tree "$LAST" "$M"); rc=$?
+       T=$(printf '%s\n' "$out" | sed -n 1p)
+       echo "merge-tree exit $rc"   # 1: conflicts, listed after line 1 of $out
+       git diff "$T" "$HEAD_SHA"
+     else
+       echo "$LAST is gone: review the whole PR diff, as in round 1"
+     fi
+     ```
+
+     `T` is the tree of `LAST` merged with the newest base commit that
+     the head contains, so the diff holds only the author's own
+     change. It is empty after a push that only rebased or only merged
+     the base branch. Keep `rc` out of a pipe: `| head -1` would
+     report the exit status of `head`.
+   - When `merge-tree` exits 1, `LAST` conflicts with the base. The
+     conflicted files then show conflict markers on the left and the
+     author's resolution on the right. Read that resolution in full.
+     `merge-tree` also exits 1 when `LAST` is not a valid commit, which
+     is why the snippet checks `LAST` first.
+   - A force-push removes `LAST` from the branch, but github.com still
+     serves it: `git fetch origin <sha>` gets it. If the fetch fails
+     and the commit is not in the local clone, review the whole PR
+     diff, as in round 1.
+   - Base-branch changes that interact with the PR are not in this
+     diff. CI on the head is the check for those.
    - For each prior finding of yours not yet resolved, check whether
      the new commits address it.
    - For each new author reply ("Addressed in <sha>"), verify the
      cited commit actually fixes the cited concern.
    - Check for regressions in unrelated code (the author may have
      "fixed" one issue and broken another).
+   - A new blocking finding must be in the delta, or be data loss or
+     a security hole. An older line that you missed in an earlier
+     round is non-blocking now: name it and suggest a follow-up issue.
+     Without this rule, each round reads more code, finds more, and
+     the loop does not converge.
 
 7. **Synthesize the review.**
 
@@ -234,6 +287,13 @@ iteration:
    - No blocking findings AND all prior concerns resolved AND PR
      addresses the linked issue → `APPROVE`.
    - No blocking findings but unresolved questions → `COMMENT`.
+   - **Round cap.** A round is one review that you posted on this
+     PR. When your third round still has a blocking finding, do not
+     post a fourth review on your own. Give the user each open
+     blocking finding with its evidence, and three options: merge
+     with one follow-up issue per open finding, one more round, or
+     drop the PR. Keep polling, and post again only after the user
+     picks one. Without a round cap, single PRs went 8 and 18 rounds.
 
 9. **Leave the review.**
    - Single-shot review with inline comments:
@@ -359,8 +419,9 @@ When a host genuinely cannot self-schedule, handle it with the
      /review-pr-loop <N>`,
    - states plainly that this is a host limitation, **not** loop
      completion, approval, merge, or close,
-   - records the current anchor (your last-review `submitted_at`, or
-     `none`) so the operator can see where the loop paused. The
+   - records the current anchor (your last review's `commit_id` and
+     `submitted_at`, or `none`) so the operator can see where the loop
+     paused. The
      resumed run re-derives all state from GitHub, so no local state
      file is needed — the anchor is informational.
 
@@ -600,6 +661,9 @@ Exit signals:
 - You approved → stop.
 - PR closed/merged → stop.
 - User stops loop → stop.
+- Third round with a blocking finding still open → give the user the
+  open findings and the three options of the round cap (step 8). Keep
+  polling, and post again only on the user's choice.
 - 20 idle wake-ups → notify/escalate to the user, but keep polling
   unless the user explicitly stops the loop.
 
@@ -635,7 +699,7 @@ Iteration 1:
 Iteration 2 (after author push):
 - Re-read issue #16 (still same).
 - Read prior reviews (round 1 by me + 1 author reply).
-- New commits since my last review = 1.
+- Delta since the head I last reviewed (step 6) = 1 new commit.
 - Verify the two prior blocking findings are addressed by the
   new commit.
 - Find: blocking — top-level rebind retroactively erases an
@@ -668,8 +732,9 @@ Iteration 7:
   - Another reviewer may have raised a separate concern in parallel
     that you should not contradict without acknowledging.
   - The issue itself may have been updated by the user mid-cycle.
-- **Diff scope**: review only commits since your last review unless
-  this is your first round. Don't re-review approved code.
+- **Diff scope**: review only the delta since your last review
+  (step 6) unless this is your first round. Don't re-review approved
+  code.
 - **Invoking before the author responds is expected.** The skill's
   job is to keep watching until there is something new to review.
 - **In a multi-reviewer PR**, prefer leaving comments addressed to
@@ -711,6 +776,11 @@ Iteration 7:
 - [gh pr review](https://cli.github.com/manual/gh_pr_review)
 - Standards/Spec split and the scope-creep check adapted from
   [mattpocock/skills](https://github.com/mattpocock/skills) `code-review` (MIT).
+- The `merge-tree` delta, the delta-only rule for new blocking
+  findings, the round cap and the approval pinned to the head adapted
+  from unpublished orchestrator design notes by
+  [nysos3](https://github.com/nysos3).
+- [git merge-tree `--write-tree`](https://git-scm.com/docs/git-merge-tree)
 
 ## Related
 
