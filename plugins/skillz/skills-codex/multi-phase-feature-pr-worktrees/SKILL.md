@@ -7,16 +7,21 @@ description: |
   incremental → metadata → polish), (2) you want each phase reviewable
   on its own without losing the big-picture diff, (3) merging the whole
   feature in one PR would be too large to review well, (4) you want to
-  develop later phases in parallel with review of earlier ones.
+  develop later phases in parallel with review of earlier ones,
+  (5) GitHub offers "This pull request can be stacked with other pull
+  requests" on a phase PR and you must decide whether to accept.
   Pattern: one umbrella `feature/<name>` branch off main, one
   `phase-N-<topic>` branch per phase, each phase PR targets the
   umbrella branch (NOT main), final PR merges umbrella → main once
   all phases are in. Each phase lives in its own git worktree under
   `<repo>.worktrees/<branch-name>/`. After each phase merge, rebase
   the next phase's worktree onto the updated umbrella branch.
+  GitHub's native stacks are a different shape (one linear chain that
+  lands on its trunk): decline the offer on an umbrella-plus-phase
+  pair, and stack only a run of dependent phases, umbrella as trunk.
 author: Claude Code
-version: 1.1.0
-date: 2026-05-08
+version: 1.2.0
+date: 2026-12-07
 ---
 
 # Multi-Phase Feature PRs with Worktrees
@@ -110,9 +115,14 @@ git worktree add ../<repo>.worktrees/phase-2-<slug> \
 Phase 2 PR also targets `feature/<name>`. The two PRs review in
 parallel.
 
-If phase 2 depends on phase 1, branch off phase 1 instead, but
-note the PR will show phase 1's diff plus its own — that's
-unavoidable until phase 1 merges into the umbrella.
+If phase 2 depends on phase 1, branch off phase 1 instead. A PR
+from that branch into the umbrella shows phase 1's diff plus its
+own until phase 1 merges. To review phase 2 as its own layer, point
+its PR at phase 1's branch and link the two PRs as a native GitHub
+stack with the umbrella as trunk (see "Native GitHub stacks" below).
+Without the stack link, merging phase 1 with `--delete-branch`
+closes phase 2's PR
+(`gh-pr-merge-delete-branch-closes-dependent-pr`).
 
 ### 5. Merge phases as they're approved
 
@@ -192,6 +202,103 @@ git branch -d phase-1-<slug> phase-2-<slug> feature/<name>
 git push origin --delete phase-1-<slug> phase-2-<slug> feature/<name>
 ```
 
+## Native GitHub stacks: a different shape
+
+GitHub's stacked pull requests (generally available on github.com since
+2026-10-06; the release note says GitHub Enterprise Server gets them in
+an upcoming release) link PRs into one **linear chain**. Each PR's base
+is the head branch of the PR below it, and the bottom PR's base is the
+stack's trunk. Everything lands on the trunk, bottom-up: merging a PR
+merges every unmerged PR below it, and an upper PR can no longer merge
+into the branch below it.
+
+The umbrella pattern above is **fan-in**: N phase PRs target one branch.
+A stack cannot hold that. The behaviour below was observed on a scratch
+repository on 2026-12-07 (gh 2.101.0; stacks created and merged through
+the REST API, not the web UI; squash merges unless noted).
+
+### Decline the offer on an umbrella pair
+
+If the umbrella PR (`feature/<name>` → `main`) is open while phases are
+in review, GitHub offers "This pull request can be stacked with other
+pull requests" on a phase PR, because the phase's base is another open
+PR's head. Accepting links the umbrella PR and that one phase PR into a
+stack whose trunk is `main`. From then on:
+
+- `gh pr edit <phase> --base ...` fails with
+  `Cannot change the base branch because the pull request is part of a stack.`
+- `gh pr merge` fails on both PRs with
+  `This pull request is part of a stack and must be merged using the asynchronous merge REST API.`
+- Merging the phase PR the way a stack allows (the asynchronous merge
+  below) lands the **umbrella PR and the phase PR on `main` together**,
+  one squashed commit each, and marks both merged. The umbrella *branch*
+  never receives the phase's commit. It is left diverged from `main`,
+  with the other phase PRs still open against it.
+- A second phase cannot join the stack:
+  `Pull requests must form a stack, where each PR's base ref is the previous PR's head ref`.
+
+To back out before anything has merged, dissolve the stack:
+`gh api -X POST repos/OWNER/REPO/stacks/<stack-number>/unstack` (the
+number is `.stack.number` in `gh api repos/OWNER/REPO/pulls/<n>`), or the
+**Unstack** option on the stack in the web UI. The PRs keep their bases
+and behave as ordinary PRs again.
+
+### Use one for a run of dependent phases
+
+When phase N+1 really builds on phase N (step 4), stack just those phase
+PRs, bottom to top. The trunk of a stack is the base of its bottom PR, so
+the umbrella becomes the trunk, and the umbrella PR, if one is already
+open, stays outside the stack:
+
+```bash
+# PR numbers, bottom first. Phase N targets feature/<name>;
+# phase N+1 targets phase N's branch.
+gh api -X POST repos/OWNER/REPO/stacks \
+    -F 'pull_requests[]=<phase-N-pr>' -F 'pull_requests[]=<phase-N+1-pr>'
+```
+
+What that buys:
+
+- Each PR shows only its own layer's diff.
+- When the bottom PR merges, GitHub retargets the next PR to the trunk
+  and rebases it, so it then holds only its own commit. Deleting the
+  merged branch afterwards closes nothing.
+- One request lands a contiguous run from the bottom onto the umbrella.
+  `main` does not move. An open umbrella PR stays open and picks up the
+  phase commits.
+
+What it costs:
+
+- `gh pr merge` stops working on those PRs, and `gh pr edit --base` on
+  the upper ones (the bottom PR's base was not tried), with the errors
+  quoted above. Merge through the asynchronous endpoint:
+
+  ```bash
+  gh api -X PUT repos/OWNER/REPO/pulls/<n>/merge-async \
+      -f merge_method=squash -f merge_action=direct_merge
+  # 202 with .details.uuid. Poll until .status is no longer "pending":
+  gh api repos/OWNER/REPO/pulls/<n>/merge-async/<uuid>
+  ```
+
+  PR `<n>` and every unmerged PR below it merge. With the `gh-stack`
+  extension installed, `gh stack merge <n> --yes --squash` is documented
+  as the same operation (not run here).
+- GitHub rebases and **force-pushes** the remaining stacked branches when
+  a lower PR merges (their timelines show `head_ref_force_pushed`). That
+  replaces step 5's manual rebase. Before working in such a phase
+  worktree again, `git fetch origin` and take the remote's version:
+  `git reset --hard origin/<branch>` if the worktree was clean and fully
+  pushed, otherwise
+  `git rebase --onto origin/<branch> <last-pushed-commit>` to carry the
+  local-only commits over. Do not force-push the old history back.
+- Use squash. With `merge_method=merge`, a two-PR stack produced one
+  merge commit for the whole stack, named for the top PR only, where the
+  documentation says one per PR. Upstream also has reports of that
+  method failing partway (github/gh-stack#626).
+
+The `gh stack` commands themselves are not restated here. GitHub ships
+its own agent skill for them: `gh skill install github/gh-stack`.
+
 ## Verification
 
 After step 1, `git log --oneline feature/<name>` should match
@@ -246,8 +353,15 @@ gate.
 
 - Git worktrees:
   https://git-scm.com/docs/git-worktree
-- GitHub stacked PR patterns (this is a low-tech version of
-  what tools like Graphite / Sapling automate):
+- GitHub's native stacked pull requests (rules, Stacks REST API,
+  asynchronous merge):
+  https://docs.github.com/en/pull-requests/reference/stacked-pull-requests
+  https://docs.github.com/en/rest/pulls/stacks
+  https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously
+- The `gh stack` extension and GitHub's agent skill for it:
+  https://github.com/github/gh-stack
+- Stacked PR patterns in third-party tools (the umbrella pattern is
+  a low-tech version of what Graphite / Sapling automate):
   https://graphite.dev/guides/stacked-prs
 
 ## Related

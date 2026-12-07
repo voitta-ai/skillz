@@ -9,9 +9,13 @@ description: |
   (2) a stacked-PR workflow where each PR in the chain has its base set
   to the previous PR's head, and you'd like to land them in sequence
   without losing the dependent PRs' review history, (3) you want to
-  reopen a PR closed by the base-branch-delete cascade. Root cause:
+  reopen a PR closed by the base-branch-delete cascade, (4) `gh pr merge`
+  or `gh pr edit --base` is refused with "part of a stack" because the
+  chain was linked as a native GitHub stack. Root cause:
   GitHub auto-closes (does not retarget) dependent PRs when their base
-  ref vanishes. `gh pr reopen` then fails with
+  ref is deleted from outside (`--delete-branch`, `git push --delete`);
+  the repository's "Automatically delete head branches" setting and a
+  native stack merge retarget instead. `gh pr reopen` then fails with
   "GraphQL: Could not open the pull request" because the base ref no
   longer exists. Fix: recreate the deleted ref via
   `gh api repos/OWNER/REPO/git/refs -f ref='refs/heads/<deleted>' -f sha='<some-sha>'`,
@@ -20,8 +24,8 @@ description: |
   on a 3-PR stack (#82 → #71 → #84) because the gh-merge of each PR's
   predecessor cascaded the close to the next.
 author: Claude Code
-version: 1.3.0
-date: 2026-08-26
+version: 1.4.0
+date: 2026-12-07
 ---
 
 # `gh pr merge --delete-branch` closes (not retargets) dependent PRs
@@ -54,6 +58,12 @@ branch (`main`). It does not. Instead:
 
 The cascade can chain: if you then merge PR B (after reopening), the
 same thing happens to PR C, etc.
+
+Still true when re-run on a scratch repository on 2026-12-07
+(gh 2.101.0): PR B's timeline shows `base_ref_deleted` and `closed` in
+the same second, and no retarget. The PRs were an ordinary chain: no
+native stack had been created for them. Upstream tracks it as a
+platform bug in cli/cli#14223 (open, blocked on the platform).
 
 ## Symptoms
 
@@ -108,10 +118,11 @@ After step 4:
 - `state` is `OPEN`.
 - `baseRefName` is `main` (or whichever real base you set).
 - `mergeStateStatus` is `CLEAN` / `MERGEABLE` if the commits don't
-  conflict against the new base. (If the rebased commits from the
-  upstream PR are now duplicated in main via the squash, GitHub
-  usually recognizes the diff is empty for those and the merge stays
-  clean.)
+  conflict against the new base. (The upstream PR's commits are now
+  duplicated in main via the squash. The merge stays clean, but the PR
+  keeps listing those commits and their files until you rebase the
+  branch onto the new base: 2 commits and 2 files, for a one-commit PR
+  on a one-commit parent, in the 2026-12-07 re-run.)
 - The PR's review history, comments, and approvals are unchanged from
   before the close.
 
@@ -148,10 +159,49 @@ Trade-off: you lose the original PR number, so any Jira ticket, commit
 message or comment referencing it now points at a closed PR. Update those
 references, or use the ref-recreation path instead.
 
+## Which deletions close, and which retarget
+
+Observed on a scratch repository on 2026-12-07 (gh 2.101.0, squash
+merges, PR B based on PR A's branch):
+
+| How PR A's branch goes away | PR B |
+|---|---|
+| `gh pr merge A --delete-branch` | closed |
+| `gh pr merge A`, then `git push origin --delete <A's branch>` | closed |
+| `gh pr merge A` with the repository setting "Automatically delete head branches" on | retargeted, stays open (timeline: `automatic_base_change_succeeded`) |
+| A and B linked as a native GitHub stack, A merged through the stack merge | retargeted and rebased, stays open; deleting A's branch later changes nothing |
+
+In these runs the close came whenever the ref was deleted from outside,
+by `gh` or by `git push`. When GitHub deleted the branch itself as part
+of the merge, it retargeted. Two things were not tried: the web UI's
+**Delete branch** button on a merged PR, and row three with A based on
+a branch other than the default one (the new base was the default
+branch, which was also A's base).
+
 ## Prevention
 
-Pre-emptively retarget downstream PRs **before** merging the upstream
-PR with `--delete-branch`:
+Three ways. The first is the least work.
+
+**1. Let GitHub delete the branch.** Turn the repository setting on once
+(it needs admin rights and applies to every PR in the repository), and
+stop passing `--delete-branch`:
+
+```bash
+gh api -X PATCH repos/OWNER/REPO -F delete_branch_on_merge=true
+gh pr merge A --repo OWNER/REPO --squash
+```
+
+PR B is retargeted and stays open. After a squash merge it still lists
+A's commits until you rebase it.
+
+**2. Link the chain as a native GitHub stack.** GitHub then retargets
+*and rebases* the next PR when the one below it merges. The price is
+that the ordinary commands stop working on those PRs: see "If the chain
+is a native GitHub stack" below.
+
+**3. Retarget first.** Where neither is available, pre-emptively
+retarget downstream PRs **before** merging the upstream PR with
+`--delete-branch`:
 
 ```bash
 # Before merging PR A:
@@ -171,6 +221,55 @@ front, then squash-merge the top of the stack normally. Downstream
 PRs may need to be rebased onto the new base before they're clean,
 which is usually expected on a stacked workflow anyway.
 
+## If the chain is a native GitHub stack
+
+PRs linked through GitHub's stacked pull requests feature (the "Create
+stack" offer in the UI, `gh stack`, or the Stacks REST API) refuse both
+commands of the retarget-first recipe. Observed 2026-12-07, gh 2.101.0:
+
+```
+$ gh pr edit B --base main
+GraphQL: Cannot change the base branch because the pull request is part of a stack. (updatePullRequest)
+
+$ gh pr merge A --squash --delete-branch
+GraphQL: This pull request is part of a stack and must be merged using the asynchronous merge REST API. For more information, see https://docs.github.com/rest/pulls/pulls#merge-a-pull-request-asynchronously (mergePullRequest)
+```
+
+The legacy REST merge (`PUT .../pulls/N/merge`) answers 403 with
+`Merging stacked PRs via this endpoint is not supported.`
+
+To tell whether a PR is in a stack (the `stack` key is absent on an
+ordinary PR):
+
+```bash
+gh api repos/OWNER/REPO/pulls/N --jq '.stack // "not in a stack"'
+```
+
+Then do one of two things.
+
+- **Merge it as a stack.** Nothing needs retargeting and nothing closes:
+
+  ```bash
+  gh api -X PUT repos/OWNER/REPO/pulls/N/merge-async \
+      -f merge_method=squash -f merge_action=direct_merge
+  # 202 with .details.uuid. Poll until .status is no longer "pending":
+  gh api repos/OWNER/REPO/pulls/N/merge-async/<uuid>
+  ```
+
+  PR N **and every unmerged PR below it** land on the stack's trunk, and
+  the next PR up is retargeted and rebased. Merging an upper PR
+  therefore merges the ones under it too. Use squash;
+  `multi-phase-feature-pr-worktrees` has the merge-commit caveat.
+- **Or dissolve the stack** and use the ordinary commands again:
+
+  ```bash
+  gh api -X POST repos/OWNER/REPO/stacks/<stack-number>/unstack
+  ```
+
+  `<stack-number>` is `.stack.number` from the query above. The PRs keep
+  their bases. This was run on a stack with nothing merged; the
+  documentation says merged or queued PRs stay in the stack.
+
 ## Why this is non-obvious
 
 - The `gh` CLI gives no warning that the merge will cascade-close
@@ -187,7 +286,9 @@ which is usually expected on a stacked workflow anyway.
 
 - The exact same cascade applies to manual branch deletion via
   `gh api -X DELETE repos/OWNER/REPO/git/refs/heads/X` or
-  `git push origin --delete X` — anything that removes the ref.
+  `git push origin --delete X`. It does not apply when GitHub removes
+  the branch itself through the "Automatically delete head branches"
+  setting: that retargets (table above).
 - It also applies to PRs from forks if the upstream fork branch is
   deleted, though those rarely sit in a stacked configuration.
 - The resurrected ref doesn't have to point at the original SHA; any
@@ -199,16 +300,21 @@ which is usually expected on a stacked workflow anyway.
   against the correct base. The recovery procedure above is for when
   you *do* want the history.
 
-## Related
+## References
 
-- `multi-phase-feature-pr-worktrees` — stacked-PR worktree
-  conventions where this trap is most likely to appear.
+- cli/cli#14223, "gh pr merge --squash --delete-branch: dependent PR
+  closed instead of auto-retargeted to merged PR's base":
+  https://github.com/cli/cli/issues/14223
+- Stacks REST API: https://docs.github.com/en/rest/pulls/stacks
+- Asynchronous merge:
+  https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously
 
 ## Related
 
 - `multi-phase-feature-pr-worktrees` — the stack this failure happens to: each
   phase is a PR based on the previous one's branch, which is what makes a
-  `--delete-branch` merge cascade.
+  `--delete-branch` merge cascade. It also says when a native GitHub stack
+  fits that workflow and when it does not.
 - `git-simulate-sequential-merges` — deciding the merge order of a queue before
   merging any of it, which is how you find out a stack exists in the first
   place.
