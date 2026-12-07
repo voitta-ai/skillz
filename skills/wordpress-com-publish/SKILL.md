@@ -18,8 +18,8 @@ description: |
   authorization-code flow, store the token, then publish. NOT for self-hosted
   WordPress using application-password REST - this targets public-api.wordpress.com.
 author: Claude Code
-version: 1.4.2
-date: 2026-10-10
+version: 1.5.0
+date: 2026-12-07
 source: https://github.com/voitta-ai/skillz
 source_file: skills/wordpress-com-publish/SKILL.md
 ---
@@ -96,7 +96,7 @@ opaque to the editor. Three shapes are easy to get subtly wrong:
 - **Horizontal rules** are `wp:separator` with
   `class="wp-block-separator has-alpha-channel-opacity"`.
 
-**Three non-obvious traps (each cost real time):**
+**Four non-obvious traps (each cost real time):**
 - pandoc's default `--wrap=auto` line-wraps the HTML output - that is what
   injects `\n` into long headings (it is NOT WordPress doing it). You MUST pass
   `--wrap=none`. Also `--no-highlight` so code is plain `<pre><code>`, not
@@ -108,6 +108,12 @@ opaque to the editor. Three shapes are easy to get subtly wrong:
   italicised, and pandoc still exits 0. Pass `-f gfm-tex_math_dollars`. After
   converting anything with currency in it, grep the stored markup for
   `math inline`.
+- `-f gfm` also autolinks bare URLs, **including inside link text**. A link
+  whose text looks like a URL, `[www.example.com/x](https://example.org/)`,
+  comes out as `<a href="https://example.org/"><a href="http://www.example.com/x">...</a></a>`,
+  and pandoc exits 0. Comparing the stored markup with what you sent does not
+  catch it, because the nesting is already in what you sent. The converter
+  below refuses nested links; write the link text so it is not URL-shaped.
 - The POST/PUT response `content` is the **rendered** HTML (block comments
   stripped), so it never matches what you sent. To verify the stored block
   markup, GET the post with `?context=edit`.
@@ -140,6 +146,8 @@ def to_blocks(md_path, shift=1):
         ["pandoc", "-f", "gfm-tex_math_dollars", "-t", "html", "--no-highlight",
          "--wrap=none", f"--shift-heading-level-by={shift}", md_path],
         capture_output=True, text=True, check=True).stdout
+    if re.search(r"<a\b[^>]*>\s*<a\b", html):
+        raise SystemExit("nested link: gfm autolinked URL-shaped link text; reword the link text")
 
     class P(HTMLParser):
         def __init__(self):
@@ -402,6 +410,17 @@ print(d["URL"]) if d.get("URL") else (print(json.dumps(d)) or sys.exit(1))'
   through `wpautop`; the symptom is newlines inside long headings and
   dropped/garbled code blocks. Send Gutenberg block markup instead - see
   [Formatting](#formatting-markdown---gutenberg-blocks).
+- **`<style>` is stripped on a plain WordPress.com site, and its contents stay.**
+  On a site that is neither Jetpack nor Atomic (`jetpack: false`,
+  `is_wpcom_atomic: false` in `GET /sites/<site>`; seen on a Personal plan,
+  2026-12-06), a `<style>` element inside a `wp:html` block loses its tags but
+  keeps its text, so the CSS shows up in the post as visible text. A snippet
+  that brings its own `@font-face` (a base64 `data:` font, for example)
+  therefore cannot load its font. Inline `style` attributes survive, with some
+  properties removed (`font-family`, `white-space`, `direction` and
+  `unicode-bidi` were kept; `clip` was dropped). Post the snippet as a draft and
+  check `?context=edit` for `<style` before building on it; if it is gone, host
+  that content on a page outside the blog and link to it.
 - **OAuth apps live at https://developer.wordpress.com/apps/, NOT in wp-admin.**
   wp-admin has no OAuth apps; Client ID / Secret / Redirect URL are only in that
   developer portal. Creds may be in env as `WPCOM_*` or `WORDPRESS_*`.
