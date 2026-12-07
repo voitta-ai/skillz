@@ -1,10 +1,10 @@
 ---
 name: work-on-pr
 description: |
-  Iteratively work on a GitHub pull request as the author. Watch for new review comments, issue comments, and inline threads; if nothing new exists yet, wait and re-check instead of exiting. For each actionable item, implement the fix in the PR worktree, run relevant tests, commit and push, then reply with a summary and commit SHA. Continue until the PR is approved, merged or closed, or the user stops the loop. Also accepts an issue reference instead of a PR: in that case the skill creates the PR (if absent), guarantees the PR body contains `Closes #<issue>`, and then enters the watch loop. A bare problem statement works too — the skill opens the issue first, then takes the issue path. Optionally drives its own reviewer by running `codex-adversarial-pr-review` on the PR each round, so the loop closes without a second human. Use when you want the agent to own the start-PR or address-test-push-reply-wait cycle across multiple review rounds rather than handling a single review comment.
+  Iteratively work on a GitHub pull request as the author. Watch for new review comments, issue comments, and inline threads; if nothing new exists yet, wait and re-check instead of exiting. For each actionable item, implement the fix in the PR worktree, run relevant tests, commit and push, reply with a summary and commit SHA, then re-request review from the reviewer. Continue until the PR is approved, merged or closed, or the user stops the loop. Also accepts an issue reference instead of a PR: in that case the skill creates the PR (if absent), guarantees the PR body contains `Closes #<issue>`, and then enters the watch loop. A bare problem statement works too — the skill opens the issue first, then takes the issue path. Optionally drives its own reviewer by running `codex-adversarial-pr-review` on the PR each round, so the loop closes without a second human. Use when you want the agent to own the start-PR or address-test-push-reply-wait cycle across multiple review rounds rather than handling a single review comment.
 author: Claude Code
-version: 1.15.0
-date: 2026-12-06
+version: 1.16.0
+date: 2026-12-07
 source: https://github.com/voitta-ai/skillz
 source_file: skills/work-on-pr/SKILL.md
 ---
@@ -29,6 +29,8 @@ final merge. Without a structured loop the agent forgets to:
 - check for *new* reviews vs ones already addressed,
 - run tests before pushing,
 - include the commit SHA in the reply,
+- re-request review from the reviewer it answered, whose review took
+  them off the PR's requested reviewers,
 - reuse the existing worktree instead of creating a new one,
 - pace polling against the prompt-cache TTL,
 - keep waiting when the PR is quiet and no comments have landed yet,
@@ -170,17 +172,29 @@ command (see "Hosts that cannot self-schedule").
 2. **Check exit conditions.** There are two, they are reached
    differently, and they are not interchangeable.
 
-   - **Human exit — an external approval at the current head.**
+   - **Human exit — an external approval that covers the current head.**
      - `reviewDecision == "APPROVED"` → stop, report success.
      - Or fetch latest review: `gh api repos/:owner/:repo/pulls/<N>/reviews`,
        last entry `state == "APPROVED"` → stop.
-     - Both need the approving review's `commit_id` to equal
-       `headRefOid`. GitHub keeps `reviewDecision` at `APPROVED` after
-       new pushes unless the repo dismisses stale approvals, so a
-       commit pushed after the approval (a nit fix too) is unreviewed.
-       Then do not report success or "ready to merge": tell the user,
-       once per head, which commits the approval does not cover, and
-       keep watching.
+     - Both need the approval to cover the current head. GitHub keeps
+       `reviewDecision` at `APPROVED` after new pushes unless the repo
+       dismisses stale approvals, so compare the approving review's
+       `commit_id` with `headRefOid`. When they differ, compute the
+       PR's own delta since that commit in the PR worktree, as in
+       `review-pr-loop` step 6 with `LAST` = the approval's
+       `commit_id`:
+       - Empty delta: the push only merged or rebased the base
+         branch, and the approval still covers the PR's change. Stop,
+         report success, and say that the head moved by a base update
+         only.
+       - Non-empty delta, or `LAST` is gone: the approval is stale (a
+         nit fix too). Do not report success or "ready to merge".
+         Re-request the approver as in step 6h, tell the user, once
+         per head, which commits the approval does not cover, and
+         keep watching.
+       - A repo that dismisses stale approvals shows the review as
+         `DISMISSED`. That approval no longer counts, so re-request
+         its author whatever the delta.
      - Or an issue comment whose body matches
        `/\b(lgtm|ship it|approved|approve)\b/i` from a maintainer →
        stop. A comment carries no commit, so it counts only if you
@@ -225,7 +239,8 @@ command (see "Hosts that cannot self-schedule").
    - If the host uses sandbox approvals, preflight the operations
      this loop is likely to need: `git -C <worktree> add` /
      `git -C <worktree> commit`, `git -C <worktree> push origin
-     <branch>`, `gh pr comment`, and inline `gh api .../replies`.
+     <branch>`, `gh pr comment`, inline `gh api .../replies`, and
+     `gh pr edit <N> --add-reviewer`.
    - Reuse already-approved command prefixes when possible.
    - If approvals are likely to recur, request scoped prefix
      approvals up front rather than waiting until after tests pass.
@@ -429,6 +444,23 @@ command (see "Hosts that cannot self-schedule").
       the human exit in step 9, confirm `reviewThreads` has no
       `isResolved: false` left; `mergeStateStatus == BLOCKED` with every
       check green is the signature of a forgotten thread.
+
+   h. **Re-request review from the reviewers you answered.** A
+      submitted review (COMMENTED, CHANGES_REQUESTED or APPROVED) takes
+      its author off the PR's `requested_reviewers`, so the PR leaves
+      their review queue (the "Review requests" page,
+      `review-requested:<login>`). The push, the reply and an @-mention
+      do not put it back, and a reviewer who works from that queue
+      never sees the fixes. After this round's replies are posted and
+      its threads resolved, re-request each reviewer whose comments the
+      round addressed, unless they are still requested:
+      ```
+      gh pr view <N> --json reviewRequests --jq '[.reviewRequests[].login]'
+      gh pr edit <N> --add-reviewer <login>[,<login>...]
+      ```
+      Skip yourself and the identity that posts this loop's step-7
+      reviews: GitHub refuses a review request to the PR's author.
+      Step 2 does the same for an approval that went stale.
 
 7. **Adversarial self-review (codex side).** Optional. Run it once
    per round *after* the round's fixes are pushed — once per round,
@@ -774,6 +806,8 @@ Useful prefixes the loop will hit if you let Codex drive it:
   top-level reply comments on PR <N>. The `--repo` form is what
   Codex emits when the cwd is a different repo (e.g. driving a
   yolt PR from the skillz worktree).
+- `gh pr edit <N> --repo <owner>/<repo>` — covers the step-6h and
+  step-2 review re-requests on PR <N>.
 - `git -C <worktree-path> add` — covers all per-round staging.
 - `git -C <worktree-path> commit` — covers all per-round commits.
 - `git -C <worktree-path> push origin` — covers feature-branch
@@ -952,8 +986,9 @@ When invoked with an issue reference, additionally expect:
 
 Exit signals:
 
-- `reviewDecision == APPROVED` at the current head (step 2) →
-  summary + stop.
+- `reviewDecision == APPROVED` by an approval that covers the current
+  head: its `commit_id` is the head, or the PR's own delta since it is
+  empty (step 2) → summary + stop.
 - PR merged/closed → summary + stop.
 - User says "stop" / interrupts → summary + stop.
 - Step-7 self-review returns zero blocking findings on two
@@ -991,6 +1026,8 @@ Iteration 2:
   tests`, commit, push.
 - Post reply via `gh pr comment 20 --body-file /tmp/reply.md`
   starting with "Addressed in <sha>."
+- Review 999's author is not in `reviewRequests` any more →
+  `gh pr edit 20 --add-reviewer <login>`.
 - `ScheduleWakeup(delaySeconds=270, prompt="/work-on-pr 20",
   reason="just pushed reply to review 999; expect fast turnaround")`
 
