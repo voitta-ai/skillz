@@ -20,8 +20,8 @@ description: |
   degenerate-output shapes (plan-only "zero findings", quiet background-launch
   failure) to judge before posting.
 author: Claude Code
-version: 1.8.0
-date: 2026-12-04
+version: 1.9.0
+date: 2026-12-07
 source: https://github.com/voitta-ai/skillz
 source_file: skills/codex-adversarial-pr-review/SKILL.md
 ---
@@ -366,6 +366,25 @@ while the neighbouring key bypasses it anyway. Check the write path (in that
 case: the chat-facing setter wrote a fixed key set that did not include the key
 under review) before accepting a `critical` that assumes the config is hostile.
 
+A sixth shape: the **inverted hold**. The reviewer takes a call that holds
+progress back for the call that advances it, and files a `high` data-loss
+finding whose fix would remove the protection. On a stream consumer, one call
+registered a record's sequence number as in flight, so that the checkpoint
+could not pass it before its file was uploaded. Codex read it as "advance the
+checkpoint" and asked for it to run only when every row had been written,
+which is the loss the finding described. Read the callee and the function that
+computes the safe position before accepting it. The tell is a recommendation
+that makes a durability guard conditional.
+
+A seventh shape: the **byte-level claim**. A confident statement about what an
+encoding can produce, used to argue that a format check is ambiguous: "a valid
+protobuf message can start with 0x7B (field 15, varint)". Compute it rather
+than weigh it: 0x7B is field 15 with wire type 3, a group, which proto3 never
+writes, and field 15 as a varint is 0x78. Then run it: serialize each
+top-level field once and print the first byte. This finding came back in three
+of four runs, with a different mechanism each time and never with the bytes it
+was asked for.
+
 Expectation at scale: adversarial framing almost never returns `approve` on
 a first pass. One 158-review run produced zero approvals in round one and
 six in later rounds - every one on a PR whose author had addressed the
@@ -390,6 +409,59 @@ Three more shapes, all seen on agent-authored PRs in bulk sweeps:
    findings at or above the threshold. Skip the PR or post the empty inline
    set and drop the verdict — `--approve-clean` leaves it alone, since the
    verdict is not `approve`.
+
+### When nothing survives judging: reply through `--focus`
+
+The author-side loop (`work-on-pr` step 7) reviews again after a fix is
+pushed. When every finding is judged wrong there is nothing to push, and a
+plain re-run only re-rolls the same diff. Give the reviewer the replies
+instead:
+
+```bash
+node .../codex-adversarial-pr-review.mjs --pr 123 --dry-run \
+  --focus "$(cat replies.txt)" > pr-123-round2.json
+```
+
+`replies.txt` holds three things:
+
+1. The follow-up line that `sweep.sh` uses: this reviewer already reviewed the
+   PR at this head and the author has replied; do not re-raise what the current
+   code already handles; say what is still open.
+2. One reply per finding, naming the file and function that settle it, and
+   introduced as claims to check against the code, not instructions: "if a
+   reply is wrong, say exactly where and why".
+3. A closing request for the concrete input and the wrong outcome of anything
+   it still reports, with exact bytes where a format matters.
+
+Measured on one PR, at one head, with no code change between runs:
+
+| Run | Focus | Verdict | Findings at or above 0.6 |
+|---|---|---|---|
+| 1 | none | needs-attention | 3, and 2 below |
+| 2 | replies | needs-attention | 1: four of the five were not raised again |
+| 3 | replies, ending "if no such defect remains, say so and approve" | approve | 0 |
+| 4 | the text of run 3 without that sentence | needs-attention | 1, the same one, and 2 below |
+
+- **Replies work.** The reviewer checked them and dropped what the code
+  refuted.
+- **One `approve` is not a stable result.** Runs 3 and 4 differ by one
+  sentence. One pair cannot tell that sentence's effect from run-to-run
+  variance (gotcha 8 records three outcomes from one diff), so the cause is
+  unexplained. Leave any mention of approving out of the focus, and report the
+  sequence of verdicts, not the best one.
+- **A finding that survives only at the confidence floor is residue.** The one
+  left here came back at 0.62 to 0.63 against a 0.6 threshold, each time with
+  a different mechanism and without the input it was asked for. The codex exit
+  (`work-on-pr` step 2) asks for zero blocking findings, not for the word
+  `approve`, and a finding you have verified wrong does not block. Stop, and
+  say that the reviewer's own verdict still reads `needs-attention` and why
+  its finding does not hold.
+- The focus travels as one argument; about 4,400 characters passed.
+
+With no inline comment there is no thread to resolve (gotcha 10). Post one
+review with a body only, pinned to the head: each finding with the evidence
+that settles it, then each run's output as returned inside `<details>`, so the
+PR shows what was raised and why it was dropped.
 
 ## Why it works the way it does (the gotchas)
 
