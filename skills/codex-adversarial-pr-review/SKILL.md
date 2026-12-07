@@ -424,9 +424,10 @@ node .../codex-adversarial-pr-review.mjs --pr 123 --dry-run \
 
 `replies.txt` holds three things:
 
-1. The follow-up line that `sweep.sh` uses: this reviewer already reviewed the
-   PR at this head and the author has replied; do not re-raise what the current
-   code already handles; say what is still open.
+1. A follow-up line like the one `sweep.sh` uses, reworded for a head that has
+   not moved: this reviewer already reviewed the PR at this head and the author
+   has replied; do not re-raise what the current code already handles; say what
+   is still open.
 2. One reply per finding, naming the file and function that settle it, and
    introduced as claims to check against the code, not instructions: "if a
    reply is wrong, say exactly where and why".
