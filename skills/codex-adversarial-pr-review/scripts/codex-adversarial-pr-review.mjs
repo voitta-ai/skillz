@@ -235,7 +235,8 @@ function runReview(companion, repoDir, base, model, focus, timeoutMs) {
   if (focus) {
     args.push(focus);
   }
-  // What ran before this review started, so that the deadline stops this review's job and no other.
+  // What ran before this review started. At the deadline only a job that is new since then is cancelled:
+  // this review's own, and any other that something started in the same checkout meanwhile.
   const before = timeoutMs > 0 ? runningIds(companion, repoDir) : null;
   let raw = "";
   try {

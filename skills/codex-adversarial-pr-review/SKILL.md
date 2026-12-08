@@ -635,10 +635,16 @@ PR shows what was raised and why it was dropped.
     (`--timeout-minutes N`, or `CODEX_REVIEW_TIMEOUT_MINUTES`; 0 for no deadline; a
     variable that is set but empty gives the default, not 0). When the deadline passes,
     the script cancels the job that this review started through the companion's own
-    `cancel`, which interrupts the Codex turn (it would go on in the broker and spend
-    tokens after the companion is gone). It finds that job by asking the companion for
-    its running jobs before the review starts and again at the deadline, and it cancels
-    only an id that is new. A job that was listed before is left alone: it is the
+    `cancel`, which interrupts the Codex turn. On the usual path the turn runs in the
+    broker, where it would go on and spend tokens after the companion is gone. When the
+    broker answers busy or cannot be reached, the plugin runs the turn on an app-server
+    of the companion's own (`withAppServer` in its `lib/codex.mjs`); the interrupt goes
+    to the broker and does not reach that turn, and whether that app-server ends with
+    the killed companion was not checked. The script finds the job by asking the
+    companion for its running jobs before the review starts and again at the deadline,
+    and it cancels only an id that is new. A job that something else starts in the same
+    checkout meanwhile is new too, so give each review its own checkout, as the batch
+    worktrees do. A job that was listed before is left alone: it is the
     leftover of an earlier run that died, and `cancel` signals the process group of the
     pid in its record, which another process may hold by now. When the companion gives
     no list, nothing is cancelled and the message says that the turn may still run. Then
