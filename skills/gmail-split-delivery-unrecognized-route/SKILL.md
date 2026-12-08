@@ -99,7 +99,12 @@ have defaults that silently do the wrong thing:
 - Provider console marks all DNS records valid.
 - Send from an outside account to (a) a real Gmail user and (b) an address
   that exists only on the provider. Both must arrive in the right place.
-  Gmail routing changes take a few minutes to apply.
+  Gmail routing changes take a few minutes to apply. In that window a message
+  can bounce with "The user or domain that you are sending to (or from) has
+  a policy that prohibited the mail that you sent" while Email Log Search
+  shows it **matched the new rule**; a message 16 seconds later from the same
+  sender was delivered. Retry before debugging the rule. If it still bounces
+  later, the rule or route itself is wrong.
 
 ## Notes
 
