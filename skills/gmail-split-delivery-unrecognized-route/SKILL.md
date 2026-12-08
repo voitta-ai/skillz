@@ -85,7 +85,11 @@ have defaults that silently do the wrong thing:
    the new rule can route it.
 6. **Create the destination inbox in the provider first.** The routing rule
    forwards; it is not a catch-all. An address with no inbox on the provider
-   side bounces there.
+   side bounces there. The inbox must be **on the shared domain**
+   (`name@<domain>`): an inbox of the same local part on the provider's
+   default domain (`name@<provider-domain>`) does not match, because Gmail
+   forwards the original recipient address unchanged. Easy to miss when an
+   account already has a same-named inbox from before the custom domain.
 
 ## Verification
 
