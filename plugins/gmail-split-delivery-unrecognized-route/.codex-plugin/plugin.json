@@ -1,0 +1,19 @@
+{
+  "name": "gmail-split-delivery-unrecognized-route",
+  "version": "1.0.0",
+  "description": "Share one domain between Google Workspace and a third-party inbound mail service so addresses with no Google account go to the other service and real users keep their mail. The Gmail routing-rule dialog ticks Active user accounts by default, which reroutes every real user's mail; record-set UPSERTs drop Google's MX.",
+  "author": "voitta-ai",
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "keywords": [
+    "claude",
+    "codex",
+    "skills",
+    "gmail",
+    "google-workspace",
+    "email",
+    "dns"
+  ],
+  "skills": "./skills/"
+}

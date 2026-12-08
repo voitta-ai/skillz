@@ -352,6 +352,8 @@ environments and older Codex versions.
 | [`github-actions-release-step-dry-run` plugin](./plugins/github-actions-release-step-dry-run/) | plugin | Claude, Codex | Single-skill plugin: github-actions-release-step-dry-run |
 | [react-select-phantom-selection](./skills/react-select-phantom-selection/SKILL.md) | skill | Claude, Codex | Fix a React controlled `<select>` that shows an option as selected while state holds another value, so clicking it does nothing: when value matches no rendered option, React marks the first non-disabled option selected and the click fires no change event. Render a blank hidden option first. |
 | [`react-select-phantom-selection` plugin](./plugins/react-select-phantom-selection/) | plugin | Claude, Codex | Single-skill plugin: react-select-phantom-selection |
+| [gmail-split-delivery-unrecognized-route](./skills/gmail-split-delivery-unrecognized-route/SKILL.md) | skill | Claude, Codex | Share one domain between Google Workspace and a third-party inbound mail service so addresses with no Google account go to the other service and real users keep their mail. The Gmail routing-rule dialog ticks Active user accounts by default, which reroutes every real user's mail; record-set UPSERTs drop Google's MX. |
+| [`gmail-split-delivery-unrecognized-route` plugin](./plugins/gmail-split-delivery-unrecognized-route/) | plugin | Claude, Codex | Single-skill plugin: gmail-split-delivery-unrecognized-route |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries

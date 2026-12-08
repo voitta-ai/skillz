@@ -1503,6 +1503,15 @@
         "codex"
       ],
       "summary": "Fix a React controlled <select> (often a filtered or searchable picker) that highlights an option while state holds a different value, so clicking it fires no change and Save keeps the old value: when value matches no rendered option, React's updateOptions marks the first non-disabled option selected, and the browser sends no change for a click on an already-selected option. Render a blank <option value=\"\" hidden /> first while the value can be missing, show the current value beside the picker, and verify the fallback with a short jsdom script."
+    },
+    {
+      "name": "gmail-split-delivery-unrecognized-route",
+      "path": "skills/gmail-split-delivery-unrecognized-route/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Share one domain between Google Workspace and a third-party inbound mail service (AgentMail, an SES-receiving app, a ticketing or agent inbox): write the full MX set with Google kept preferred, add the provider's DKIM and MAIL FROM records under its subdomain, add a Gmail route and a routing rule for inactive and unrecognized accounts with Active user accounts unticked (it is ticked by default and reroutes every real user's mail), check the Default delegation rule for a conflicting Reject, create the destination inbox on the shared domain first, and verify with mail to a real user and to a provider-only address."
     }
   ],
   "collections": [
@@ -1694,7 +1703,8 @@
         "failing-test-break-commit-bisect",
         "llm-traffic-record-replay",
         "github-actions-release-step-dry-run",
-        "react-select-phantom-selection"
+        "react-select-phantom-selection",
+        "gmail-split-delivery-unrecognized-route"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -3761,6 +3771,19 @@
         "react-select-phantom-selection"
       ],
       "summary": "Single-skill plugin: react-select-phantom-selection."
+    },
+    {
+      "name": "gmail-split-delivery-unrecognized-route",
+      "claude_manifest": "plugins/gmail-split-delivery-unrecognized-route/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/gmail-split-delivery-unrecognized-route/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "gmail-split-delivery-unrecognized-route"
+      ],
+      "summary": "Single-skill plugin: gmail-split-delivery-unrecognized-route."
     }
   ],
   "defaults": {
