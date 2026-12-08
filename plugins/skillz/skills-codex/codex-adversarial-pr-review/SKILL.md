@@ -20,8 +20,8 @@ description: |
   degenerate-output shapes (plan-only "zero findings", quiet background-launch
   failure) to judge before posting.
 author: Claude Code
-version: 1.9.0
-date: 2026-12-07
+version: 1.10.0
+date: 2026-12-08
 source: https://github.com/voitta-ai/skillz
 source_file: skills/codex-adversarial-pr-review/SKILL.md
 ---
@@ -70,7 +70,7 @@ PR head branch:
 node skills/codex-adversarial-pr-review/scripts/codex-adversarial-pr-review.mjs \
   --pr 123 [--repo owner/repo] [--base origin/main] \
   [--min-confidence 0.6] [--event COMMENT] [--focus "tenant isolation"] \
-  [--fetch] [--dry-run] [--json]
+  [--timeout-minutes 20] [--fetch] [--dry-run] [--json]
 ```
 
 - `--pr` (required) — PR number.
@@ -81,10 +81,14 @@ node skills/codex-adversarial-pr-review/scripts/codex-adversarial-pr-review.mjs 
   `0.6`); the rest are demoted to a collapsed `<details>` block in the body.
 - `--event` — `COMMENT` (default), `REQUEST_CHANGES`, or `APPROVE`.
 - `--focus` — extra adversarial focus text passed through to Codex.
+- `--timeout-minutes` — stop a Codex answer that takes longer (default `20`,
+  or `CODEX_REVIEW_TIMEOUT_MINUTES`; `0` for no deadline). See gotcha 12.
 - `--fetch` — `git fetch origin <base>` before reviewing.
 - `--dry-run` — print the review payload as JSON; post nothing.
-- `--self-check` — run the built-in cases of the not-a-review rule (gotcha 8)
-  and exit non-zero on a mismatch. Needs no PR and calls nothing.
+- `--self-check` — run the built-in cases of the not-a-review rule (gotcha 8),
+  of the recovered-answer rule (gotcha 5) and of the deadline (gotcha 12, with
+  a stand-in for the companion), and exit non-zero on a mismatch. Needs no PR
+  and calls no model.
 
 Always `--dry-run` first to inspect what would be posted.
 
@@ -503,6 +507,23 @@ PR shows what was raised and why it was dropped.
    line to stderr when it does, and still returns null — so the caller still
    fails loudly — when nothing usable is there.
 
+   Since 1.10.0 a recovered answer is taken only when the diff was in the
+   prompt. The Codex plugin puts the diff into the prompt only for a change of
+   one or two files (and 256 KB); for more, the prompt has one line and tells
+   the model to read the diff with git commands. Sometimes the model runs no
+   command: it answers in under a minute from the PR's description, says "I
+   read the branch diff", and gives every finding an invented range such as
+   `:1-400`. On one machine in three days, 6 of 105 reviews of PRs with three
+   or more files were like that, and all 6 had given their answer twice in one
+   message, which is exactly what the companion cannot parse; none of the other
+   99 had. Four of the six were posted before anyone noticed, and a PR author
+   who checked one found 4 of its 7 findings false. So for a diff that was not
+   in the prompt (`diffInPrompt()`), the script takes a recovered answer as no
+   review, whatever its verdict, prints `note: attempt N gave an answer that
+   the companion could not parse ... not a review`, and asks again like gotcha
+   8. To check one saved review by hand, count the `Running command` lines in
+   its Codex job log.
+
 6. **Re-run idempotency.** Re-running on an updated PR posts a fresh review
    (GitHub threads them). The body carries a `<!-- codex-adversarial-review
    sha=<headOid> -->` marker so prior runs are identifiable; dismissing/minimizing
@@ -605,6 +626,34 @@ PR shows what was raised and why it was dropped.
     a known cause. Re-run with the host's sandbox disabled for this one command (the
     review itself stays read-only), and expect concrete `path:line` findings that quote
     the diff.
+
+12. **A Codex turn can go on without end, so one answer has a deadline.** The model
+    has been seen to give its final answer again and again while the companion waited:
+    241 times in 78 minutes on one PR, with the job log past 1 MB. The batch behind it
+    waited too, and under launchd no later run started, because launchd starts no second
+    run of a job beside a running one. Since 1.10.0 one answer may take 20 minutes
+    (`--timeout-minutes N`, or `CODEX_REVIEW_TIMEOUT_MINUTES`; 0 for no deadline; a
+    variable that is set but empty gives the default, not 0). When the deadline passes,
+    the script cancels the job that this review started through the companion's own
+    `cancel`, which interrupts the Codex turn. On the usual path the turn runs in the
+    broker, where it would go on and spend tokens after the companion is gone. When the
+    broker answers busy or cannot be reached, the plugin runs the turn on an app-server
+    of the companion's own (`withAppServer` in its `lib/codex.mjs`); the interrupt goes
+    to the broker and does not reach that turn, and whether that app-server ends with
+    the killed companion was not checked. The script finds the job by asking the
+    companion for its running jobs before the review starts and again at the deadline,
+    and it cancels only an id that is new. A job that something else starts in the same
+    checkout meanwhile is new too, so give each review its own checkout, as the batch
+    worktrees do. A job that was listed before is left alone: it is the
+    leftover of an earlier run that died, and `cancel` signals the process group of the
+    pid in its record, which another process may hold by now. When the companion gives
+    no list, nothing is cancelled and the message says that the turn may still run. Then
+    the script fails with `Codex review did not end within N minute(s). Stopped: ...`
+    and writes no payload, so the next run takes the PR again. It does not ask a second
+    time after a deadline. To see what a review is doing
+    while it runs, read its job log: under `~/.claude/plugins/data/codex-openai-codex/state/`
+    for a job that a Claude Code session started, and under `$TMPDIR/codex-companion/`
+    for one that launchd or a plain shell started (no `CLAUDE_PLUGIN_DATA` there).
 
 ## Requirements
 
