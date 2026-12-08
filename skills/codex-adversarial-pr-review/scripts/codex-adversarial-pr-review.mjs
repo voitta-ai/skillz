@@ -45,6 +45,13 @@ const DEFAULT_TIMEOUT_MINUTES = 20;
 const INLINE_DIFF_MAX_FILES = 2;
 const INLINE_DIFF_MAX_BYTES = 256 * 1024;
 
+// Minutes from text. A value that is absent or empty gives the fallback: Number("") is 0, and 0 means no
+// deadline, so a variable that is set but empty would turn the deadline off without a word.
+function minutesOr(text, fallback) {
+  const retval = text === undefined || String(text).trim() === "" ? fallback : Number(text);
+  return retval;
+}
+
 function parseArgs(argv) {
   const opts = {
     pr: null,
@@ -55,7 +62,7 @@ function parseArgs(argv) {
     event: "COMMENT",
     model: null,
     focus: "",
-    timeoutMinutes: Number(process.env.CODEX_REVIEW_TIMEOUT_MINUTES ?? DEFAULT_TIMEOUT_MINUTES),
+    timeoutMinutes: minutesOr(process.env.CODEX_REVIEW_TIMEOUT_MINUTES, DEFAULT_TIMEOUT_MINUTES),
     fetch: false,
     dryRun: false,
     json: false,
@@ -73,7 +80,7 @@ function parseArgs(argv) {
       case "--event": opts.event = next(); break;
       case "--model": opts.model = next(); break;
       case "--focus": opts.focus = next(); break;
-      case "--timeout-minutes": opts.timeoutMinutes = Number(next()); break;
+      case "--timeout-minutes": opts.timeoutMinutes = minutesOr(next(), NaN); break;
       case "--fetch": opts.fetch = true; break;
       case "--dry-run": opts.dryRun = true; break;
       case "--json": opts.json = true; break;
@@ -86,7 +93,7 @@ function parseArgs(argv) {
     throw new Error("--pr <N> is required.");
   }
   if (!Number.isFinite(opts.timeoutMinutes) || opts.timeoutMinutes < 0) {
-    throw new Error("--timeout-minutes needs a number of minutes (0 for no deadline).");
+    throw new Error("--timeout-minutes (or CODEX_REVIEW_TIMEOUT_MINUTES) needs a number of minutes (0 for no deadline).");
   }
   return opts;
 }
@@ -155,31 +162,53 @@ function getRepoSlug(explicit, repoDir) {
   return retval;
 }
 
-// Stops what the companion still runs for this checkout: each job it lists as running is cancelled through
-// the companion's own `cancel`, which interrupts the Codex turn and ends the job's process. A job left over
-// from an earlier run that died is listed too, and is cancelled with it. Returns what was done, as text.
-function cancelRunning(companion, repoDir) {
-  let ids = [];
+// The ids of the jobs that the companion lists as running for this checkout, or null when it gave no list.
+function runningIds(companion, repoDir) {
+  let retval = null;
   try {
     const status = JSON.parse(
       run(process.execPath, [companion, "status", "--json", "--cwd", repoDir], { cwd: repoDir, timeout: 30000 })
     );
-    ids = (Array.isArray(status.running) ? status.running : []).map((job) => job.id).filter(Boolean);
+    retval = (Array.isArray(status.running) ? status.running : []).map((job) => job.id).filter(Boolean);
   } catch (err) {
-    ids = [];
+    retval = null;
   }
-  const done = [];
-  for (const id of ids) {
-    try {
-      const answer = JSON.parse(
-        run(process.execPath, [companion, "cancel", id, "--json", "--cwd", repoDir], { cwd: repoDir, timeout: 60000 })
-      );
-      done.push(`${id}: Codex turn ${answer.turnInterrupted ? "interrupted" : "not interrupted"}`);
-    } catch (err) {
-      done.push(`${id}: cancel failed`);
+  return retval;
+}
+
+// Stops the Codex turn of the review that passed its deadline: each job that the companion lists as running
+// now, and did not list before the review started, is cancelled through the companion's own `cancel`,
+// which interrupts the turn and ends the job's process. A job that was listed before is left alone. It is
+// the leftover of an earlier run that died, and `cancel` signals the process group of the pid in its
+// record, which another process may hold by now. Without both lists nothing is cancelled, for the same
+// reason. Returns what was done, as text.
+function cancelStarted(companion, repoDir, before) {
+  const now = runningIds(companion, repoDir);
+  let retval = "";
+  if (before === null || now === null) {
+    retval = "nothing, because the companion did not list its jobs; the Codex turn may still run";
+  } else {
+    const started = now.filter((id) => !before.includes(id));
+    const done = [];
+    for (const id of started) {
+      try {
+        const answer = JSON.parse(
+          run(process.execPath, [companion, "cancel", id, "--json", "--cwd", repoDir], { cwd: repoDir, timeout: 60000 })
+        );
+        done.push(`${id}: Codex turn ${answer.turnInterrupted ? "interrupted" : "not interrupted"}`);
+      } catch (err) {
+        done.push(`${id}: cancel failed`);
+      }
     }
+    if (done.length === 0) {
+      done.push("nothing; the companion listed no job that this review started");
+    }
+    const older = now.length - started.length;
+    if (older > 0) {
+      done.push(`${older} older job(s) left alone`);
+    }
+    retval = done.join("; ");
   }
-  const retval = done.length > 0 ? done.join("; ") : "the companion listed no running job";
   return retval;
 }
 
@@ -206,14 +235,16 @@ function runReview(companion, repoDir, base, model, focus, timeoutMs) {
   if (focus) {
     args.push(focus);
   }
+  // What ran before this review started, so that the deadline stops this review's job and no other.
+  const before = timeoutMs > 0 ? runningIds(companion, repoDir) : null;
   let raw = "";
   try {
     raw = run(process.execPath, args, { cwd: repoDir, timeout: timeoutMs > 0 ? timeoutMs : undefined });
   } catch (error) {
     if (error && error.code === "ETIMEDOUT") {
-      const stopped = cancelRunning(companion, repoDir);
+      const stopped = cancelStarted(companion, repoDir, before);
       const minutes = Number((timeoutMs / 60000).toFixed(2));
-      throw new Error(`Codex review did not end within ${minutes} minute(s) and was stopped (${stopped}).`);
+      throw new Error(`Codex review did not end within ${minutes} minute(s). Stopped: ${stopped}.`);
     }
     throw error;
   }
@@ -551,19 +582,38 @@ function selfCheck() {
   expect("a diff of three files is not", diffInPrompt(twoFiles + "diff --git a/c b/c\n+z\n"), false);
   expect("a large diff of one file is not", diffInPrompt("diff --git a/a b/a\n" + "x".repeat(INLINE_DIFF_MAX_BYTES)), false);
 
-  // A stand-in for the companion: it hangs, or prints the payload file, and it records each cancel.
+  expect("an empty variable gives the default deadline, not none", minutesOr("", DEFAULT_TIMEOUT_MINUTES), DEFAULT_TIMEOUT_MINUTES);
+  expect("so does a variable that is not set", minutesOr(undefined, DEFAULT_TIMEOUT_MINUTES), DEFAULT_TIMEOUT_MINUTES);
+  expect("a zero that was written turns the deadline off", minutesOr("0", DEFAULT_TIMEOUT_MINUTES), 0);
+  expect("a number of minutes is taken", minutesOr("7.5", DEFAULT_TIMEOUT_MINUTES), 7.5);
+  expect("an empty --timeout-minutes is no number", Number.isNaN(minutesOr("", NaN)), true);
+  expect("neither is a word", Number.isNaN(minutesOr("soon", DEFAULT_TIMEOUT_MINUTES)), true);
+
+  // A stand-in for the companion: it hangs, or prints the payload file, and it records each cancel. It
+  // always lists job-old as running, the leftover of an earlier run. In the mode "hang" it lists job-new
+  // too from its second `status` on, as the job that the review started. In the mode "hang-blind" its
+  // `status` fails.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "review-self-check-"));
   const fake = path.join(dir, "companion.mjs");
   fs.writeFileSync(fake, [
     'import fs from "node:fs";',
     'const dir = process.env.FAKE_DIR;',
+    'const mode = process.env.FAKE_MODE;',
     'const command = process.argv[2];',
-    'if (command === "status") {',
-    '  process.stdout.write(JSON.stringify({ running: [{ id: "job-new" }, { id: "job-old" }] }));',
+    'if (command === "status" && mode === "hang-blind") {',
+    '  process.exit(1);',
+    '} else if (command === "status") {',
+    '  const calls = dir + "/status-calls-" + mode;',
+    '  const running = [{ id: "job-old" }];',
+    '  if (mode === "hang" && fs.existsSync(calls)) {',
+    '    running.unshift({ id: "job-new" });',
+    '  }',
+    '  fs.appendFileSync(calls, "x");',
+    '  process.stdout.write(JSON.stringify({ running }));',
     '} else if (command === "cancel") {',
     '  fs.appendFileSync(dir + "/cancelled", process.argv[3] + "\\n");',
-    '  process.stdout.write(JSON.stringify({ jobId: process.argv[3], turnInterrupted: process.argv[3] === "job-new" }));',
-    '} else if (process.env.FAKE_MODE === "hang") {',
+    '  process.stdout.write(JSON.stringify({ jobId: process.argv[3], turnInterrupted: true }));',
+    '} else if (mode === "hang" || mode === "hang-blind") {',
     '  setInterval(() => {}, 1000);',
     '} else {',
     '  process.stdout.write(fs.readFileSync(dir + "/payload.json", "utf8"));',
@@ -589,22 +639,31 @@ function selfCheck() {
     [true, "needs-attention", 1]);
   expect("an answer with nothing to recover fails", answer({ parseError: "x", rawOutput: "no json here" }),
     "Codex review returned no findings: x");
-  process.env.FAKE_MODE = "hang";
-  let late = "";
-  try {
-    runReview(fake, dir, "origin/main", null, "", 500);
-  } catch (error) {
-    late = error.message;
-  }
-  expect("an answer that never ends is stopped", late,
-    "Codex review did not end within 0.01 minute(s) and was stopped (job-new: Codex turn interrupted; job-old: Codex turn not interrupted).");
-  let cancelled = "";
-  try {
-    cancelled = fs.readFileSync(path.join(dir, "cancelled"), "utf8");
-  } catch (err) {
-    cancelled = "";
-  }
-  expect("and every job the companion lists as running is cancelled", cancelled, "job-new\njob-old\n");
+  const hang = (mode) => {
+    process.env.FAKE_MODE = mode;
+    let retval = "";
+    try {
+      runReview(fake, dir, "origin/main", null, "", 500);
+    } catch (error) {
+      retval = error.message;
+    }
+    return retval;
+  };
+  const cancelled = () => {
+    let retval = "";
+    try {
+      retval = fs.readFileSync(path.join(dir, "cancelled"), "utf8");
+    } catch (err) {
+      retval = "";
+    }
+    return retval;
+  };
+  expect("an answer that never ends is stopped", hang("hang"),
+    "Codex review did not end within 0.01 minute(s). Stopped: job-new: Codex turn interrupted; 1 older job(s) left alone.");
+  expect("and only the job that the review started is cancelled", cancelled(), "job-new\n");
+  expect("with no list of jobs the review still ends", hang("hang-blind"),
+    "Codex review did not end within 0.01 minute(s). Stopped: nothing, because the companion did not list its jobs; the Codex turn may still run.");
+  expect("and nothing more is cancelled", cancelled(), "job-new\n");
   fs.rmSync(dir, { recursive: true, force: true });
 
   process.stdout.write(bad.length === 0 ? `self-check: ok, ${count} cases\n` : `self-check: FAILED\n${bad.join("\n")}\n`);

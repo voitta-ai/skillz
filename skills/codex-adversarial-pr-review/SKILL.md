@@ -21,7 +21,7 @@ description: |
   failure) to judge before posting.
 author: Claude Code
 version: 1.10.0
-date: 2026-12-07
+date: 2026-12-08
 source: https://github.com/voitta-ai/skillz
 source_file: skills/codex-adversarial-pr-review/SKILL.md
 ---
@@ -632,13 +632,19 @@ PR shows what was raised and why it was dropped.
     241 times in 78 minutes on one PR, with the job log past 1 MB. The batch behind it
     waited too, and under launchd no later run started, because launchd starts no second
     run of a job beside a running one. Since 1.10.0 one answer may take 20 minutes
-    (`--timeout-minutes N`, or `CODEX_REVIEW_TIMEOUT_MINUTES`; 0 for no deadline). When
-    the deadline passes, the script asks the companion which jobs it still lists as
-    running for that checkout and cancels each through the companion's own `cancel`,
-    which interrupts the Codex turn (it would go on in the broker and spend tokens after
-    the companion is gone). Then it fails with `Codex review did not end within N
-    minute(s) and was stopped (...)` and writes no payload, so the next run takes the PR
-    again. It does not ask a second time after a deadline. To see what a review is doing
+    (`--timeout-minutes N`, or `CODEX_REVIEW_TIMEOUT_MINUTES`; 0 for no deadline; a
+    variable that is set but empty gives the default, not 0). When the deadline passes,
+    the script cancels the job that this review started through the companion's own
+    `cancel`, which interrupts the Codex turn (it would go on in the broker and spend
+    tokens after the companion is gone). It finds that job by asking the companion for
+    its running jobs before the review starts and again at the deadline, and it cancels
+    only an id that is new. A job that was listed before is left alone: it is the
+    leftover of an earlier run that died, and `cancel` signals the process group of the
+    pid in its record, which another process may hold by now. When the companion gives
+    no list, nothing is cancelled and the message says that the turn may still run. Then
+    the script fails with `Codex review did not end within N minute(s). Stopped: ...`
+    and writes no payload, so the next run takes the PR again. It does not ask a second
+    time after a deadline. To see what a review is doing
     while it runs, read its job log: under `~/.claude/plugins/data/codex-openai-codex/state/`
     for a job that a Claude Code session started, and under `$TMPDIR/codex-companion/`
     for one that launchd or a plain shell started (no `CLAUDE_PLUGIN_DATA` there).
