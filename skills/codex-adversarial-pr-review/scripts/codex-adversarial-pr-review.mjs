@@ -26,6 +26,8 @@
 //   --model <m>           Pass a model through to Codex.
 //   --focus <text>        Extra adversarial focus text for the review.
 //   --fetch               `git fetch origin <base>` before reviewing.
+//   --timeout-minutes <n> Stop a Codex answer that takes longer (default 20, or
+//                         CODEX_REVIEW_TIMEOUT_MINUTES; 0 for no deadline).
 //   --dry-run             Print the review payload; do not post.
 //   --json                Emit a machine-readable summary of what was posted.
 
@@ -36,6 +38,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const MARKER = "codex-adversarial-review";
+const DEFAULT_TIMEOUT_MINUTES = 20;
+// The Codex plugin puts the diff into the prompt only for a small change (DEFAULT_INLINE_DIFF_MAX_FILES and
+// DEFAULT_INLINE_DIFF_MAX_BYTES in its scripts/lib/git.mjs). For a larger one the prompt has one line, and
+// tells the model to read the diff with git commands.
+const INLINE_DIFF_MAX_FILES = 2;
+const INLINE_DIFF_MAX_BYTES = 256 * 1024;
 
 function parseArgs(argv) {
   const opts = {
@@ -47,6 +55,7 @@ function parseArgs(argv) {
     event: "COMMENT",
     model: null,
     focus: "",
+    timeoutMinutes: Number(process.env.CODEX_REVIEW_TIMEOUT_MINUTES ?? DEFAULT_TIMEOUT_MINUTES),
     fetch: false,
     dryRun: false,
     json: false,
@@ -64,6 +73,7 @@ function parseArgs(argv) {
       case "--event": opts.event = next(); break;
       case "--model": opts.model = next(); break;
       case "--focus": opts.focus = next(); break;
+      case "--timeout-minutes": opts.timeoutMinutes = Number(next()); break;
       case "--fetch": opts.fetch = true; break;
       case "--dry-run": opts.dryRun = true; break;
       case "--json": opts.json = true; break;
@@ -74,6 +84,9 @@ function parseArgs(argv) {
   }
   if (!opts.pr && !opts.selfCheck) {
     throw new Error("--pr <N> is required.");
+  }
+  if (!Number.isFinite(opts.timeoutMinutes) || opts.timeoutMinutes < 0) {
+    throw new Error("--timeout-minutes needs a number of minutes (0 for no deadline).");
   }
   return opts;
 }
@@ -142,7 +155,40 @@ function getRepoSlug(explicit, repoDir) {
   return retval;
 }
 
-function runReview(companion, repoDir, base, model, focus) {
+// Stops what the companion still runs for this checkout: each job it lists as running is cancelled through
+// the companion's own `cancel`, which interrupts the Codex turn and ends the job's process. A job left over
+// from an earlier run that died is listed too, and is cancelled with it. Returns what was done, as text.
+function cancelRunning(companion, repoDir) {
+  let ids = [];
+  try {
+    const status = JSON.parse(
+      run(process.execPath, [companion, "status", "--json", "--cwd", repoDir], { cwd: repoDir, timeout: 30000 })
+    );
+    ids = (Array.isArray(status.running) ? status.running : []).map((job) => job.id).filter(Boolean);
+  } catch (err) {
+    ids = [];
+  }
+  const done = [];
+  for (const id of ids) {
+    try {
+      const answer = JSON.parse(
+        run(process.execPath, [companion, "cancel", id, "--json", "--cwd", repoDir], { cwd: repoDir, timeout: 60000 })
+      );
+      done.push(`${id}: Codex turn ${answer.turnInterrupted ? "interrupted" : "not interrupted"}`);
+    } catch (err) {
+      done.push(`${id}: cancel failed`);
+    }
+  }
+  const retval = done.length > 0 ? done.join("; ") : "the companion listed no running job";
+  return retval;
+}
+
+// One Codex turn can go on without end: the model has been seen to give its final answer again and again
+// (241 times in 78 minutes) while the companion waited, and the batch behind it waited too. So one answer
+// has a deadline. When it passes, the turn is interrupted as well, because it would go on in the broker
+// after the companion is gone, and the review fails with no payload, so a later run takes the PR again.
+// Returns the answer and whether it had to be recovered from text the companion could not parse.
+function runReview(companion, repoDir, base, model, focus, timeoutMs) {
   const args = [
     companion,
     "adversarial-review",
@@ -160,14 +206,26 @@ function runReview(companion, repoDir, base, model, focus) {
   if (focus) {
     args.push(focus);
   }
-  const raw = run(process.execPath, args, { cwd: repoDir });
+  let raw = "";
+  try {
+    raw = run(process.execPath, args, { cwd: repoDir, timeout: timeoutMs > 0 ? timeoutMs : undefined });
+  } catch (error) {
+    if (error && error.code === "ETIMEDOUT") {
+      const stopped = cancelRunning(companion, repoDir);
+      const minutes = Number((timeoutMs / 60000).toFixed(2));
+      throw new Error(`Codex review did not end within ${minutes} minute(s) and was stopped (${stopped}).`);
+    }
+    throw error;
+  }
   const payload = JSON.parse(raw);
+  const recovered = !payload.result;
   const result = payload.result || salvageResult(payload);
   if (!result) {
     const detail = payload.parseError || payload.codex?.stderr || "no structured result";
     throw new Error(`Codex review returned no findings: ${detail}`);
   }
-  return result;
+  const retval = { result, recovered };
+  return retval;
 }
 
 // The companion parses the model's output into `result`. That parse is flaky: the model
@@ -181,7 +239,8 @@ function runReview(companion, repoDir, base, model, focus) {
 // are still there to be recovered: decode the FIRST complete JSON value and ignore whatever
 // follows it. JSON.parse cannot do this (it rejects trailing content), so this walks
 // candidate end positions from the first `{`. Returns null when nothing usable is found, so
-// the caller still fails loudly rather than silently reviewing nothing.
+// the caller still fails loudly rather than silently reviewing nothing. Whether a recovered
+// answer is taken is the caller's decision (see diffInPrompt), and the caller says so.
 function salvageResult(payload) {
   const raw = typeof payload.rawOutput === "string" ? payload.rawOutput : "";
   const start = raw.indexOf("{");
@@ -199,9 +258,6 @@ function salvageResult(payload) {
       continue;
     }
     if (candidate && Array.isArray(candidate.findings)) {
-      process.stderr.write(
-        `note: recovered ${candidate.findings.length} finding(s) from rawOutput after a companion parse error\n`
-      );
       return candidate;
     }
   }
@@ -406,6 +462,19 @@ function isRegularFile(target) {
   return retval;
 }
 
+// Whether the Codex plugin put this diff into the prompt. When it did not, the model has to read the diff
+// itself, and sometimes it does not: it answers at once from the PR's description, with invented line
+// ranges, and says that it read the diff. Every answer found like that (6 of 105 reviews of PRs with 3 or
+// more files, on one machine in three days) had been given twice in one message, which is what the
+// companion cannot parse; none of the other 99 had. So an answer that had to be recovered, for a diff
+// that was not in the prompt, is not taken as a review. The sizes are read from the PR's diff as GitHub
+// gives it, which can differ a little from the plugin's own git diff near the byte limit.
+function diffInPrompt(diffText) {
+  const files = diffText.split("\n").filter((text) => text.startsWith("diff --git ")).length;
+  const retval = files <= INLINE_DIFF_MAX_FILES && Buffer.byteLength(diffText, "utf8") <= INLINE_DIFF_MAX_BYTES;
+  return retval;
+}
+
 // The model sometimes ends its turn right after announcing what it will do. The answer is then
 // schema-valid JSON that reads like a review and says nothing: "needs-attention" with the plan as its
 // summary and no finding, or with one "finding" that is the preamble, on a path that is no file: ".",
@@ -422,6 +491,19 @@ function isReview(result, changed, repoDir) {
     return retval;
   }).length;
   const retval = result.verdict === "approve" || grounded > 0;
+  return retval;
+}
+
+// What to do with one answer: "take" it, or ask again because it is "blind" (it had to be recovered, and
+// the diff was not in the prompt, see diffInPrompt) or "empty" (see isReview). Blind comes first: such an
+// answer can name the PR's own files, and can even be an approve.
+function judge(candidate, recovered, inPrompt, changed, repoDir) {
+  let retval = "empty";
+  if (recovered && !inPrompt) {
+    retval = "blind";
+  } else if (isReview(candidate, changed, repoDir)) {
+    retval = "take";
+  }
   return retval;
 }
 
@@ -448,8 +530,84 @@ function selfCheck() {
     [true, { verdict: "needs-attention", findings: [{ file: self }] }],
     [true, { verdict: "approve", findings: [] }]
   ];
-  const bad = cases.filter(([want, result]) => isReview(result, changed, repoDir) !== want);
-  process.stdout.write(bad.length === 0 ? `self-check: ok, ${cases.length} cases\n` : `self-check: FAILED ${JSON.stringify(bad)}\n`);
+  const bad = cases.filter(([want, result]) => isReview(result, changed, repoDir) !== want).map((c) => JSON.stringify(c));
+  let count = cases.length;
+  const expect = (name, got, want) => {
+    count += 1;
+    if (JSON.stringify(got) !== JSON.stringify(want)) {
+      bad.push(`${name}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+    }
+  };
+
+  const grounded = { verdict: "needs-attention", findings: [{ file: "src/A.java" }] };
+  expect("a parsed answer on a real file is taken", judge(grounded, false, false, changed, repoDir), "take");
+  expect("a recovered answer is taken when the diff was in the prompt", judge(grounded, true, true, changed, repoDir), "take");
+  expect("a recovered answer is blind when it was not", judge(grounded, true, false, changed, repoDir), "blind");
+  expect("a recovered approve is blind too", judge({ verdict: "approve", findings: [] }, true, false, changed, repoDir), "blind");
+  expect("an answer with no finding is empty", judge({ verdict: "needs-attention", findings: [] }, false, true, changed, repoDir), "empty");
+
+  const twoFiles = "diff --git a/a b/a\n+x\ndiff --git a/b b/b\n+y\n";
+  expect("a diff of two files is in the prompt", diffInPrompt(twoFiles), true);
+  expect("a diff of three files is not", diffInPrompt(twoFiles + "diff --git a/c b/c\n+z\n"), false);
+  expect("a large diff of one file is not", diffInPrompt("diff --git a/a b/a\n" + "x".repeat(INLINE_DIFF_MAX_BYTES)), false);
+
+  // A stand-in for the companion: it hangs, or prints the payload file, and it records each cancel.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "review-self-check-"));
+  const fake = path.join(dir, "companion.mjs");
+  fs.writeFileSync(fake, [
+    'import fs from "node:fs";',
+    'const dir = process.env.FAKE_DIR;',
+    'const command = process.argv[2];',
+    'if (command === "status") {',
+    '  process.stdout.write(JSON.stringify({ running: [{ id: "job-new" }, { id: "job-old" }] }));',
+    '} else if (command === "cancel") {',
+    '  fs.appendFileSync(dir + "/cancelled", process.argv[3] + "\\n");',
+    '  process.stdout.write(JSON.stringify({ jobId: process.argv[3], turnInterrupted: process.argv[3] === "job-new" }));',
+    '} else if (process.env.FAKE_MODE === "hang") {',
+    '  setInterval(() => {}, 1000);',
+    '} else {',
+    '  process.stdout.write(fs.readFileSync(dir + "/payload.json", "utf8"));',
+    '}'
+  ].join("\n"));
+  process.env.FAKE_DIR = dir;
+  const answer = (payload) => {
+    fs.writeFileSync(path.join(dir, "payload.json"), JSON.stringify(payload));
+    let retval = null;
+    try {
+      const got = runReview(fake, dir, "origin/main", null, "", 20000);
+      retval = [got.recovered, got.result.verdict, got.result.findings.length];
+    } catch (error) {
+      retval = error.message;
+    }
+    return retval;
+  };
+  process.env.FAKE_MODE = "answer";
+  const one = { verdict: "needs-attention", findings: [{ file: "a" }] };
+  expect("an answer the companion parsed", answer({ result: one }), [false, "needs-attention", 1]);
+  expect("an answer given twice is recovered, and said to be",
+    answer({ parseError: "Unexpected non-whitespace character", rawOutput: JSON.stringify(one) + "\n" + JSON.stringify(one) }),
+    [true, "needs-attention", 1]);
+  expect("an answer with nothing to recover fails", answer({ parseError: "x", rawOutput: "no json here" }),
+    "Codex review returned no findings: x");
+  process.env.FAKE_MODE = "hang";
+  let late = "";
+  try {
+    runReview(fake, dir, "origin/main", null, "", 500);
+  } catch (error) {
+    late = error.message;
+  }
+  expect("an answer that never ends is stopped", late,
+    "Codex review did not end within 0.01 minute(s) and was stopped (job-new: Codex turn interrupted; job-old: Codex turn not interrupted).");
+  let cancelled = "";
+  try {
+    cancelled = fs.readFileSync(path.join(dir, "cancelled"), "utf8");
+  } catch (err) {
+    cancelled = "";
+  }
+  expect("and every job the companion lists as running is cancelled", cancelled, "job-new\njob-old\n");
+  fs.rmSync(dir, { recursive: true, force: true });
+
+  process.stdout.write(bad.length === 0 ? `self-check: ok, ${count} cases\n` : `self-check: FAILED\n${bad.join("\n")}\n`);
   const retval = bad.length === 0 ? 0 : 1;
   return retval;
 }
@@ -473,22 +631,34 @@ function main() {
   const diffText = run("gh", ["pr", "diff", String(opts.pr), "--repo", repo]);
   const commentable = commentableLines(diffText);
   const changed = changedFiles(diffText);
-  // Ask again when the answer is not a review (see isReview), and fail loudly if it keeps coming, so
-  // that no payload is written and the next run takes the PR again.
+  const inPrompt = diffInPrompt(diffText);
+  const timeoutMs = Math.round(opts.timeoutMinutes * 60000);
+  // Ask again when the answer is not a review (see isReview and diffInPrompt), and fail loudly if it keeps
+  // coming, so that no payload is written and the next run takes the PR again. An answer that runs over
+  // its deadline ends the review at once (see runReview).
   let result = null;
   for (let attempt = 1; attempt <= 3 && !result; attempt += 1) {
-    const candidate = runReview(companion, opts.repoDir, base, opts.model, opts.focus);
-    if (isReview(candidate, changed, opts.repoDir)) {
+    const { result: candidate, recovered } = runReview(companion, opts.repoDir, base, opts.model, opts.focus, timeoutMs);
+    const count = Array.isArray(candidate.findings) ? candidate.findings.length : 0;
+    const verdict = judge(candidate, recovered, inPrompt, changed, opts.repoDir);
+    if (verdict === "blind") {
+      process.stderr.write(
+        `note: attempt ${attempt} gave an answer that the companion could not parse, for a diff that was not in the prompt; ` +
+          "answers like that were written without the diff: not a review\n"
+      );
+    } else if (verdict === "take") {
+      if (recovered) {
+        process.stderr.write(`note: recovered ${count} finding(s) from rawOutput after a companion parse error\n`);
+      }
       result = candidate;
     } else {
-      const count = Array.isArray(candidate.findings) ? candidate.findings.length : 0;
       process.stderr.write(
         `note: attempt ${attempt} returned "${candidate.verdict}" with ${count} finding(s), none on a real file: not a review\n`
       );
     }
   }
   if (!result) {
-    throw new Error("Codex returned no review in 3 attempts: no answer had a finding on a real file.");
+    throw new Error("Codex returned no review in 3 attempts: no answer was a review (see the notes above).");
   }
   const { review, counts } = buildReview(result, commentable, opts, headOid);
 
