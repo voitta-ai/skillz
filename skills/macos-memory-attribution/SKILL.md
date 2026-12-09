@@ -79,9 +79,10 @@ two thirds of the compressed pool (95 GiB logical) and 59% of the wired memory.
    Before lowering it, check `rdctl shell free -m` (or `docker run --rm alpine free -m`): "available" must stay
    above about 1 GiB at the new size. Containers started by MCP clients (`docker run -i --rm`) pile up
    with the sessions (44 containers used 5 GiB of an 8 GiB guest). Quitting the runtime (`rdctl shutdown`)
-   released 5.5 GiB of swap within 26 s on 2026-12-09 (used 20,571 to 14,969 MB). On 2026-11-11, with
-   swap full and the system thrashing, the same quit took over 3 minutes and released almost nothing:
-   used went from 41.4 to 41.2 GB while the compressor fell from 13.7 to 11.5 GB.
+   released 5.5 GiB of swap within 26 s on 2026-12-09 (used 20,571 to 14,969 MB). On 2026-11-11, the
+   day before the Example (a reboot came between), with swap full and the system thrashing, the same
+   quit took over 3 minutes and released almost nothing: used went from 40.4 to 40.2 GiB of 41.0
+   (41,364 to 41,156 MB in `vm.swapusage`, whose M is MiB).
 
 ## Verification
 - Σ CMPRS per family is within a few percent of the vm_stat figure.
