@@ -1452,6 +1452,15 @@
       "summary": "A custom ssl.SSLContext passed to http.client/urllib loses ALPN http/1.1; TLS-scoring CDN edges then answer 403 regardless of User-Agent. Same-UA A/B, ALPN isolation, one-line fix."
     },
     {
+      "name": "llm-rubric-clause-collision",
+      "path": "skills/llm-rubric-clause-collision/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Fix an LLM scoring rubric that keeps missing a class of input below its gate although the prompt already names the right keywords: a clause collision, where a broad negative rule matches the item by shape while the positive clause matches it by subject. Covers narrowing the colliding rule with a carve-out, the whole-window A/B that shows the negatives did not flatten, and reading the floor of the passes and ceiling of the failures against the gate."
+    },
+    {
       "name": "guarantee-path-census",
       "path": "skills/guarantee-path-census/SKILL.md",
       "hosts": [
@@ -1699,6 +1708,7 @@
         "supabase-local-stack-unreplayable-migrations",
         "github-actions-multiarch-image-native-runners",
         "python-sslcontext-alpn-403",
+        "llm-rubric-clause-collision",
         "guarantee-path-census",
         "failing-test-break-commit-bisect",
         "llm-traffic-record-replay",
@@ -3695,6 +3705,18 @@
         "python-sslcontext-alpn-403"
       ],
       "summary": "Single-skill plugin: python-sslcontext-alpn-403."
+    },
+    {
+      "name": "llm-rubric-clause-collision",
+      "claude_manifest": "plugins/llm-rubric-clause-collision/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/llm-rubric-clause-collision/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "llm-rubric-clause-collision"
+      ]
     },
     {
       "name": "guarantee-path-census",
