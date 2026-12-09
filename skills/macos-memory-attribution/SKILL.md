@@ -8,7 +8,7 @@ description: |
   (4) you must stop a process tree without ever signalling a reused PID.
 author: Claude Code
 version: 1.1.0
-date: 2026-11-12
+date: 2026-12-09
 source: https://github.com/voitta-ai/skillz
 source_file: skills/macos-memory-attribution/SKILL.md
 ---
@@ -40,13 +40,16 @@ two thirds of the compressed pool (95 GiB logical) and 59% of the wired memory.
 2. **Attribute compressed memory by family:** `scripts/mem_by_family.sh`. top's CMPRS is the LOGICAL
    (uncompressed) size of a process's compressed plus swapped pages. Its sum should tie to `vm_stat`
    "Pages stored in compressor" x page size (16 KiB on Apple Silicon). Observed: 3% apart on a steady
-   system, 15% right after killing many processes. With many GiB already in swap it did not tie (72 against
-   29.8 GiB one day, 54.0 against 20.4 GiB another); each gap was about twice the swap in use then (21.8
-   and 20.1 GiB), which fits vm_stat leaving swapped-out pages out at 2 to 1 compression (not verified).
+   system, 15% right after killing many processes. With many GiB already in swap it did not tie: 72
+   against 29.8 GiB one day; 54.0 against 20.4 GiB another day, read 1.5 minutes after a stop, and 43.6
+   against 22.7 GiB 22 minutes later (10 minutes after a second stop). The gaps were 1.9, 1.7 and 1.4
+   times the swap in use at the time (21.8, 20.1 and 14.5 GiB), which fits vm_stat leaving swapped-out
+   pages out, with swap holding them compressed 1.4 to 1.9 times (not verified).
    top's G and M are binary: convert before comparing.
    A family with hundreds of members is the answer even when each member is small. But the biggest
    family is not necessarily what holds swap: CMPRS counts pages compressed in RAM and pages in swap
-   together, and macOS gives no per-process swap figure (see Notes).
+   together, and no per-process figure separates the two (the SWAPPED column of `vmmap -summary <pid>`
+   equals CMPRS). See Notes.
 3. **Find the real owner.** Classify by ancestor chain, not `ppid == 1`: children of a daemonised broker are
    not launchd orphans. Print the owner's arguments (`--cwd`, `--endpoint`, workspace) and match them with
    the owner's own records (job counts per workspace matched process sets per broker, 19/18/12/10/8/8
@@ -76,8 +79,9 @@ two thirds of the compressed pool (95 GiB logical) and 59% of the wired memory.
    Before lowering it, check `rdctl shell free -m` (or `docker run --rm alpine free -m`): "available" must stay
    above about 1 GiB at the new size. Containers started by MCP clients (`docker run -i --rm`) pile up
    with the sessions (44 containers used 5 GiB of an 8 GiB guest). Quitting the runtime (`rdctl shutdown`)
-   released 5.5 GiB of swap within 26 s on one day, and almost nothing on another, when swap was full
-   and the system was thrashing.
+   released 5.5 GiB of swap within 26 s on 2026-12-09 (used 20,571 to 14,969 MB). On 2026-11-11, with
+   swap full and the system thrashing, the same quit took over 3 minutes and released almost nothing:
+   used went from 41.4 to 41.2 GB while the compressor fell from 13.7 to 11.5 GB.
 
 ## Verification
 - Σ CMPRS per family is within a few percent of the vm_stat figure.
