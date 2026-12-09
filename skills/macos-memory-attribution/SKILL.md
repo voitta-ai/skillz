@@ -7,7 +7,7 @@ description: |
   (3) hundreds of small helper processes (npm, node, python, MCP servers, language servers) may be piling up;
   (4) you must stop a process tree without ever signalling a reused PID.
 author: Claude Code
-version: 1.0.0
+version: 1.1.0
 date: 2026-11-12
 source: https://github.com/voitta-ai/skillz
 source_file: skills/macos-memory-attribution/SKILL.md
@@ -40,8 +40,13 @@ two thirds of the compressed pool (95 GiB logical) and 59% of the wired memory.
 2. **Attribute compressed memory by family:** `scripts/mem_by_family.sh`. top's CMPRS is the LOGICAL
    (uncompressed) size of a process's compressed plus swapped pages. Its sum should tie to `vm_stat`
    "Pages stored in compressor" x page size (16 KiB on Apple Silicon). Observed: 3% apart on a steady
-   system, 15% right after killing many processes. top's G and M are binary: convert before comparing.
-   A family with hundreds of members is the answer even when each member is small.
+   system, 15% right after killing many processes. With many GiB already in swap it did not tie (72 against
+   29.8 GiB one day, 54.0 against 20.4 GiB another); each gap was about twice the swap in use then (21.8
+   and 20.1 GiB), which fits vm_stat leaving swapped-out pages out at 2 to 1 compression (not verified).
+   top's G and M are binary: convert before comparing.
+   A family with hundreds of members is the answer even when each member is small. But the biggest
+   family is not necessarily what holds swap: CMPRS counts pages compressed in RAM and pages in swap
+   together, and macOS gives no per-process swap figure (see Notes).
 3. **Find the real owner.** Classify by ancestor chain, not `ppid == 1`: children of a daemonised broker are
    not launchd orphans. Print the owner's arguments (`--cwd`, `--endpoint`, workspace) and match them with
    the owner's own records (job counts per workspace matched process sets per broker, 19/18/12/10/8/8
@@ -65,11 +70,14 @@ two thirds of the compressed pool (95 GiB logical) and 59% of the wired memory.
      `alive`, then `signal KILL <file> 'docker run'` for the rest. `signal` only touches a process whose
      pid, start time and command still match the capture, so a reused PID is never hit.
    - Verify: process count, `vm.swapusage`, swap file count, `df`. Swap files are released without a
-     reboot, over minutes (33 files to 10 in about 10 minutes, then 10 to 8 in one more).
+     reboot, over minutes (33 files to 10 in about 10 minutes, then 10 to 8 in one more). When the goal
+     is `used` (a swap gate, the disk), stop one family at a time and read `used` after each stop.
 6. **VM runtimes (Rancher, Docker Desktop, Lima).** The VM process's footprint equals its configured RAM.
    Before lowering it, check `rdctl shell free -m` (or `docker run --rm alpine free -m`): "available" must stay
    above about 1 GiB at the new size. Containers started by MCP clients (`docker run -i --rm`) pile up
-   with the sessions (44 containers used 5 GiB of an 8 GiB guest).
+   with the sessions (44 containers used 5 GiB of an 8 GiB guest). Quitting the runtime (`rdctl shutdown`)
+   released 5.5 GiB of swap within 26 s on one day, and almost nothing on another, when swap was full
+   and the system was thrashing.
 
 ## Verification
 - Σ CMPRS per family is within a few percent of the vm_stat figure.
@@ -88,9 +96,18 @@ After stopping the helper trees of 16 idle workers: swap 7.1 of 8.0 GiB in 8 fil
 - `ps -o rss` hides swapped and compressed pages; never use it to size this problem.
 - Unreadable (root) processes are missing from `pagetables_by_family.sh`; the script says so in its total line.
 - Compression ratio on that machine was about 2 to 1 (95 GiB logical in 14 GiB RAM plus 32 GiB swap).
+- Stopping the largest CMPRS family can release no swap at all. Seen once: three idle Java language
+  servers (23 GiB of CMPRS, 23 h old) stopped cleanly and the CMPRS sum fell from 77.4 to 54.0 GiB, but
+  `used` in `vm.swapusage` went from 20,675 to 20,595 MB and then stayed flat for 6 minutes. Quitting a
+  17-day-old Linux VM (12 GiB of CMPRS) 13 minutes later lowered it from 20,571 to 14,969 MB within 26 s,
+  and 5 swap files went. Why one stop released swap and the other did not is unexplained.
+- Language servers per agent: each teammate of an agent team can start its own Java language server
+  (`org.eclipse.jdt.ls.core.id1`) with no `-Xmx` on its command line, so the JVM default (a quarter of
+  RAM) applies; three idle ones held 10, 10 and 2.4 GiB of CMPRS. Look for that family first.
 
 ## References
-- Local man pages: footprint(1), zprint(1), vm_stat(1), top(1). Verified on macOS 26 (Darwin 25.6), 2026-11-12.
+- Local man pages: footprint(1), zprint(1), vm_stat(1), top(1). Verified on macOS 26 (Darwin 25.6), 2026-11-12;
+  the swap-release notes of 2026-12-09 on Darwin 27.2.
 
 ## Related
 - `mcp-language-server-orphan-fd-exhaustion` — the same pile-up of orphaned MCP helper processes on a workstation, when the exhausted resource is file descriptors instead of memory
