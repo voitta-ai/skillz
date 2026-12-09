@@ -767,6 +767,11 @@
       "description": "Diagnose a 403 that Python urllib/http.client gets while curl and a browser get 200: a custom ssl.SSLContext drops ALPN http/1.1, so TLS-scoring CDN edges reject the handshake regardless of User-Agent. Same-UA A/B, ALPN isolation, one-line fix."
     },
     {
+      "name": "llm-rubric-clause-collision",
+      "source": "./plugins/llm-rubric-clause-collision/",
+      "description": "Fix an LLM scoring rubric that misses a whole class of input below its gate even though the prompt already names the right keywords: the cause is a clause collision, where a broad negative rule describes the item by shape while the positive clause describes it by subject. Narrow the colliding rule, then A/B the whole live window and read the two margins against the gate."
+    },
+    {
       "name": "guarantee-path-census",
       "source": "./plugins/guarantee-path-census/",
       "description": "Review or finish a change whose deliverable is a rule, not a feature, by enumerating every path from input to the guarded output (immediate, batch, deferred, cross-process, staleness) instead of grading the decision point; six construction rules and how to judge findings in this family."
