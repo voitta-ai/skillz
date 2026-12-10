@@ -12,7 +12,7 @@ description: |
   with an explicit carve-out, and the whole-window A/B that proves the negatives
   did not flatten.
 author: Claude Code
-version: 1.0.0
+version: 1.0.1
 date: 2026-12-08
 source: https://github.com/voitta-ai/skillz
 source_file: skills/llm-rubric-clause-collision/SKILL.md
@@ -127,8 +127,9 @@ The rubric already named every tool in the posting. Adding a strong-fit clause
 for support and rescue work in those tools, *and* narrowing the mid-tier rule to
 contracts in other technologies with an explicit carve-out, moved it to **95**.
 
-Nine items in the live window, three passes each, against the deployed prompt as
-baseline:
+Nine items in the live window. Three passes each under the new prompt; the
+baseline was run once, which is itself a flaw in the measurement and is taken up
+below.
 
 | Item | Before | After |
 |---|---|---|
@@ -142,9 +143,34 @@ baseline:
 | unrelated platform work | 4 | 8 |
 | unrelated CMS work | 3 | 5 |
 
-Floor of the passes: 88. Ceiling of the failures: 25. Gate: 60. Headroom on both
-sides, and the original category kept its lead. Confirmed in production the same
-day when the regional twin arrived and scored 95.
+Floor of the passes: 88. Ceiling of the failures: 25. Gate: 60 - headroom on
+both sides.
+
+Two things in that table matter more than the headline, and both are cases this
+skill tells you to look for.
+
+**The baseline did not reproduce production.** 28 against a logged 22 for the
+missed posting. That gap sits inside this scorer's run-to-run spread on
+identical input at temperature 0, which is the plausible reading - but it is
+only a reading, because the baseline was run once. By the gate in Verification
+above, that is a defect in the measurement rather than a detail: repeat the
+baseline as many times as the candidate and quote its spread, or the comparison
+rests on an assumption about noise instead of a number. The three new-prompt
+passes varied by 0-1 points, and that is the only spread here actually measured.
+
+**The original strong-fit category was overtaken**, 95 down to 93-94 while the
+newly-lifted items sit at 95. That is precisely the crowding step 6 warns about,
+and it happened. It was accepted here because this gate is a threshold and not a
+ranking: both categories clear 60 by a wide margin, so both are posted and the
+order between them changes nothing. It would not be acceptable for a destination
+that takes a top-N, sorts by score, or truncates - there, losing the lead means
+the original category quietly stops being seen. Decide which of those you have
+before accepting the trade; the table alone looks like a pass either way.
+
+Production confirmed the change independently of the A/B. The regional twin
+appears in the window above, where it scored 22 under the baseline and 95 under
+the new prompt; separately, once the deployed config carried the new prompt, the
+next scheduled run scored that posting 95 and posted it.
 
 ## Notes
 
