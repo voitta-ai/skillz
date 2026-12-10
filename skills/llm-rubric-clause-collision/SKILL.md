@@ -167,10 +167,20 @@ that takes a top-N, sorts by score, or truncates - there, losing the lead means
 the original category quietly stops being seen. Decide which of those you have
 before accepting the trade; the table alone looks like a pass either way.
 
-Production confirmed the change independently of the A/B. The regional twin
-appears in the window above, where it scored 22 under the baseline and 95 under
-the new prompt; separately, once the deployed config carried the new prompt, the
-next scheduled run scored that posting 95 and posted it.
+Production confirmed the change independently of the A/B, and the dedupe note
+below is the reason it could. Each of the two postings was scored exactly once
+in production. The missed one was scored before the prompt changed, at 22, and
+was already marked seen by then - so it was never rescored, and no production
+number for it exists under the new prompt. The regional twin arrived after that
+run, so production had not scored it at all when the config was patched: its 22
+in the table above is a harness baseline and nothing else. That is precisely
+what left it eligible, and the next scheduled run scored it 95 and posted it.
+
+The general shape is worth keeping: once dedupe has marked the item that
+exposed the problem, the only production evidence available comes from the next
+item of that class to arrive. If none arrives, the harness A/B is all you have
+until one does, and saying so is better than implying the deployed change was
+confirmed when it was not.
 
 ## Notes
 
