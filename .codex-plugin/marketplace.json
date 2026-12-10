@@ -772,6 +772,11 @@
       "description": "Fix an LLM scoring rubric that misses a whole class of input below its gate even though the prompt already names the right keywords: the cause is a clause collision, where a broad negative rule describes the item by shape while the positive clause describes it by subject. Narrow the colliding rule, then A/B the whole live window and read the two margins against the gate."
     },
     {
+      "name": "prior-art-before-building",
+      "source": "./plugins/prior-art-before-building/",
+      "description": "Before building a technical wheel (protocol client, transport adapter, parser, crypto or auth flow, format converter), search for existing libraries, other projects' adapters and forks, and record each as used, borrowed from or rejected, with the reason. Opinionated product behaviour is exempt."
+    },
+    {
       "name": "guarantee-path-census",
       "source": "./plugins/guarantee-path-census/",
       "description": "Review or finish a change whose deliverable is a rule, not a feature, by enumerating every path from input to the guarded output (immediate, batch, deferred, cross-process, staleness) instead of grading the decision point; six construction rules and how to judge findings in this family."

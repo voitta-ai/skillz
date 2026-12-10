@@ -1,0 +1,12 @@
+{
+  "name": "prior-art-before-building",
+  "version": "1.0.0",
+  "description": "Before building a technical wheel (protocol client, transport adapter, parser, crypto or auth flow, format converter), search for existing libraries, other projects' adapters and forks, and record each as used, borrowed from or rejected, with the reason. Opinionated product behaviour is exempt.",
+  "author": {
+    "name": "voitta-ai"
+  },
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}

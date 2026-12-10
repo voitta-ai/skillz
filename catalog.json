@@ -1461,6 +1461,15 @@
       "summary": "Fix an LLM scoring rubric that keeps missing a class of input below its gate although the prompt already names the right keywords: a clause collision, where a broad negative rule matches the item by shape while the positive clause matches it by subject. Covers narrowing the colliding rule with a carve-out, the whole-window A/B that shows the negatives did not flatten, and reading the floor of the passes and ceiling of the failures against the gate."
     },
     {
+      "name": "prior-art-before-building",
+      "path": "skills/prior-art-before-building/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Search for existing implementations before building a protocol client, transport adapter, parser, crypto/auth flow or format converter; record each find as used, borrowed from or rejected, with the reason, in the task or issue text or the PR description. Product behaviour (policies, voice, gating) is exempt."
+    },
+    {
       "name": "guarantee-path-census",
       "path": "skills/guarantee-path-census/SKILL.md",
       "hosts": [
@@ -1709,6 +1718,7 @@
         "github-actions-multiarch-image-native-runners",
         "python-sslcontext-alpn-403",
         "llm-rubric-clause-collision",
+        "prior-art-before-building",
         "guarantee-path-census",
         "failing-test-break-commit-bisect",
         "llm-traffic-record-replay",
@@ -3716,6 +3726,18 @@
       ],
       "skills": [
         "llm-rubric-clause-collision"
+      ]
+    },
+    {
+      "name": "prior-art-before-building",
+      "claude_manifest": "plugins/prior-art-before-building/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/prior-art-before-building/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "prior-art-before-building"
       ]
     },
     {
