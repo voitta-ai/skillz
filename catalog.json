@@ -1467,7 +1467,7 @@
         "claude",
         "codex"
       ],
-      "summary": "Search for existing implementations before building a protocol client, transport adapter, parser, crypto/auth flow or format converter; record each find as used, borrowed from or rejected, with the reason, in the task's Prior art section or the PR description. Product behaviour (policies, voice, gating) is exempt."
+      "summary": "Search for existing implementations before building a protocol client, transport adapter, parser, crypto/auth flow or format converter; record each find as used, borrowed from or rejected, with the reason, in the task or issue text or the PR description. Product behaviour (policies, voice, gating) is exempt."
     },
     {
       "name": "guarantee-path-census",

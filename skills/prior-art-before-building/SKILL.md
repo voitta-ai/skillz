@@ -25,8 +25,9 @@ source_file: skills/prior-art-before-building/SKILL.md
 ## Rule
 
 Before building a technical wheel, search for existing implementations and
-record what turned up and what was done with each. The search is cheap; finding
-the prior art after the wheel is built is not.
+record what turned up and what was done with each. This applies to all work,
+not only new projects. The search is cheap; finding the prior art after the
+wheel is built is not.
 
 **In scope** - components whose correct behaviour is defined outside your
 project:
@@ -65,8 +66,8 @@ One line per candidate: what it is, its license, and the verdict.
 
 "Searched, found nothing" is a valid record; say what was searched.
 
-Put it in the task's **Prior art** section if the issue template has one,
-otherwise in the PR description.
+Put it in the task or issue text when the work is planned, or in the PR
+description when it is not.
 
 ## Example
 
