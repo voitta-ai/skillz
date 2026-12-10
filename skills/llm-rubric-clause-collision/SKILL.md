@@ -118,7 +118,7 @@ in ways you did not think to check.
 
 ## Example
 
-A rubric scoring job postings for a principal-engineer-and-architect profile,
+A rubric scoring job postings for a senior engineering profile,
 gate at 60. A posting for hands-on support work in exactly the tools the profile
 names scored **22**. The reason cited the rubric's own "narrow implementation
 contract" mid-tier rule.
