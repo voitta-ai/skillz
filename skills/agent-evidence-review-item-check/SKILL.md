@@ -7,8 +7,8 @@ description: |
   passed and you are about to call the write-up checked, (3) quotes are checked against a
   section's pooled sources, so one credited to the wrong post or paper still passes,
   (4) a synthesis quotes works by name. Covers a per-item cited-source check script, an
-  independent item-level verifier, whole-item corrections marked as the editor's, and
-  keyword scans that include verbs and non-Latin text.
+  independent item-level verifier, whole-item corrections marked as the editor's, one
+  rule per claim, and keyword scans that include verbs and non-Latin text.
 author: Claude Code
 version: 1.0.0
 date: 2026-12-11
@@ -57,12 +57,18 @@ check against the full texts found problems in 21 of them.
    Ask for one verdict per item: OK, or the kind of problem. The kinds are: who or what
    acted; the stated cause; which experiment or run; which table or figure; scope (all
    or some sessions, one run or several); duplicate; cannot be checked. The verifier is a
-   model too, so confirm each finding against the full text before rewriting.
+   model too, so confirm each finding against the full text before rewriting, and confirm
+   its proposed correction as well: in one check, 2 of 25 findings were right but came
+   with a correction that would itself have been wrong.
    Give each verifier a numbered item file (the verdict lines, and each synthesis
    sentence or table cell about its works), and require one entry per number, so the
    result is countable: "31 of 31 items checked: k OK, m PROBLEM". Have it write the
    full report to a file and reply with only the count line and the path: a long
-   result returned in an agent's completion message can arrive truncated. Give it the
+   result returned in an agent's completion message can arrive truncated. Parse the
+   counts from the report files when you build, and assert them against the published
+   text; never copy them from completion messages. Stop the verifiers before you
+   publish: one rewrote its report nine minutes after it said it was done, and a hand
+   count taken from its message was off by one. Give it the
    rules to judge by (each review's own stated rule), and have it list separately any
    place where the rule is applied differently across works; you decide those.
 5. Correct whole items, not phrases. A patched phrase leaves the wrong frame around the
@@ -71,13 +77,19 @@ check against the full texts found problems in 21 of them.
    corrections from an old/new edit list at assembly time, so that every change can be
    reviewed. Mark each corrected item, and add one section note with the count, such as
    "problems in 21 of 30 items, although the quotes were verbatim".
-6. Rerun keyword scans with verbs as well as nouns, on every work, including those
+6. When the verifiers show one claim judged by different tests in different reviews,
+   set one rule per claim, write it into the method, and apply it to every work. That
+   includes the works graded neutral, not only the ones whose verdicts drew the finding:
+   a rule re-tested only on the cells it would keep can still leave a neutral cell wrong.
+   Report verdicts changed by the new rule apart from verdicts changed because of
+   errors. In one review, five verdicts changed: two from errors, three from a rule.
+7. Rerun keyword scans with verbs as well as nouns, on every work, including those
    reviewed last. A scan for "intelligence" missed "does neither think nor understand"
    in one paper and "allows one to understand a different language" in another, and each
    passage changed a verdict.
-7. When several evidence sections feed one synthesis, count events, not reports: one
+8. When several evidence sections feed one synthesis, count events, not reports: one
    incident described in two sections is one data point.
-8. In the method section, say plainly which parts had an item-level check and which had
+9. In the method section, say plainly which parts had an item-level check and which had
    only the quote check.
 
 ## Verification
@@ -89,6 +101,8 @@ check against the full texts found problems in 21 of them.
   mismatch is explained in the text.
 - Each verifier finding is either corrected and marked, or rejected with the full-text
   passage that refutes it.
+- Every count in the published text equals the count parsed from the verifier report
+  files at build time, and the verifiers were stopped before that build.
 
 ## Example
 
