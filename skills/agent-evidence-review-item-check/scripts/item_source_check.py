@@ -8,7 +8,8 @@ Usage:
   python3 -I item_source_check.py --attribute TEXT.md SOURCES.tsv    list the sources holding each quote
 
 ITEMS.md   Markdown. An item is a block that starts with "- " and runs to the next "- ", blank line or heading.
-           Quotes are runs of 3 or more characters in straight double quotes.
+           Quotes are runs of 3 or more characters in straight or curly double quotes. Finding no quote at all
+           is an error (exit 1): a check that matched nothing must not report a pass.
 SOURCES.tsv  One "<regex><TAB><path>" per line ("#" starts a comment). An item cites <path> when <regex> matches the
            item's text, so map each way the items name a source (its URL, "the README", "issue #5") to a local
            plain-text dump of it. In --attribute mode the regex column is only a label, such as a work id.
@@ -55,8 +56,11 @@ def load_sources(path):
     return retval
 
 
+QUOTE_RE = re.compile(r"\"([^\"]{3,})\"|\u201c([^\u201c\u201d]{3,})\u201d")
+
+
 def quotes(text):
-    retval = [q for q in re.findall(r"\"([^\"]{3,})\"", text) if norm(q).rstrip(".,;: ")]
+    retval = [a or b for a, b in QUOTE_RE.findall(text) if norm(a or b).rstrip(".,;: ")]
     return retval
 
 
@@ -73,19 +77,26 @@ def check(items_path, rows):
                 found = [src for _, src, t in rows if qn in t]
                 print(f"MISS [{item[2:62]}] \"{q[:70]}\" | cited: {[s for s, _ in cited]} | found in: {found[:3]}")
     print(f"{len(items)} items, {n} quotes, {misses} not in a source the same item cites")
-    retval = 1 if misses else 0
+    if n == 0:
+        print("no quotes found in any item: nothing was checked")
+    retval = 1 if misses or n == 0 else 0
     return retval
 
 
 def attribute(text_path, rows):
     paragraphs = [" ".join(p.split()) for p in re.split(r"\n\s*\n", open(text_path, encoding="utf-8").read())]
+    n = 0
     for para in paragraphs:
-        for m in re.finditer(r"\"([^\"]{3,})\"", para):
-            qn = norm(m.group(1)).rstrip(".,;: ")
+        for m in QUOTE_RE.finditer(para):
+            qt = m.group(1) or m.group(2)
+            qn = norm(qt).rstrip(".,;: ")
             if qn:
+                n += 1
                 labels = sorted({pat for pat, _, t in rows if qn in t})
-                print(f"{','.join(labels) or 'NONE'} | ...{para[max(0, m.start() - 80):m.start()]} >> {m.group(1)[:60]}")
-    retval = 0
+                print(f"{','.join(labels) or 'NONE'} | ...{para[max(0, m.start() - 80):m.start()]} >> {qt[:60]}")
+    if n == 0:
+        print("no quotes found: nothing was attributed")
+    retval = 0 if n else 1
     return retval
 
 

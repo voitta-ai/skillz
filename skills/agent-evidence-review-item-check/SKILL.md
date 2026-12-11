@@ -47,8 +47,8 @@ check against the full texts found problems in 21 of them.
    script: a normaliser that keeps only `[a-z0-9]` reduces a Russian quote to its digits
    and punctuation, and then reports a match it could not test. Allow-list only rendering
    artefacts, each with its reason.
-2. Run the per-item cited-source check, `scripts/item_source_check.py ITEMS.md
-   SOURCES.tsv`. Every quote in an item must appear in a source that the same item cites.
+2. Run the per-item cited-source check, `python3 -I scripts/item_source_check.py
+   ITEMS.md SOURCES.tsv`. Every quote in an item must appear in a source that the same item cites.
    SOURCES.tsv maps each way the items name a source (its URL, "the README", "issue #5")
    to a local plain-text dump of it.
 3. For synthesis text that names works ("W7 says ..."), run the script with
@@ -82,8 +82,9 @@ check against the full texts found problems in 21 of them.
 
 ## Verification
 
-- `item_source_check.py` exits 0 on the items. Change one quoted word in a copy and
-  confirm that it exits 1.
+- `item_source_check.py` exits 0 on the items, and its count line shows the number of
+  quotes you expect: it exits 1 when it finds no quote at all. Change one quoted word in a
+  copy and confirm that it exits 1.
 - In the `--attribute` output, each quote is held by the work its sentence names, or the
   mismatch is explained in the text.
 - Each verifier finding is either corrected and marked, or rejected with the full-text
