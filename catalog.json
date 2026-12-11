@@ -1461,6 +1461,18 @@
       "summary": "Fix an LLM scoring rubric that keeps missing a class of input below its gate although the prompt already names the right keywords: a clause collision, where a broad negative rule matches the item by shape while the positive clause matches it by subject. Covers narrowing the colliding rule with a carve-out, the whole-window A/B that shows the negatives did not flatten, and reading the floor of the passes and ceiling of the failures against the gate."
     },
     {
+      "name": "agent-evidence-review-item-check",
+      "path": "skills/agent-evidence-review-item-check/SKILL.md",
+      "files": [
+        "scripts/item_source_check.py"
+      ],
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "An agent-drafted evidence review can pass a verbatim-quote check and still attach a quote to the wrong claim, actor, run or table, because the gate pools a section's sources and the drafting agent saw only fetch-tool excerpts. Covers the per-item cited-source check script with its attribution mode for synthesis text, an independent item-level verifier given the full texts, whole-item corrections marked as the editor's, one rule per claim applied to every work, and keyword scans that include verbs and non-Latin text."
+    },
+    {
       "name": "guarantee-path-census",
       "path": "skills/guarantee-path-census/SKILL.md",
       "hosts": [
@@ -1709,6 +1721,7 @@
         "github-actions-multiarch-image-native-runners",
         "python-sslcontext-alpn-403",
         "llm-rubric-clause-collision",
+        "agent-evidence-review-item-check",
         "guarantee-path-census",
         "failing-test-break-commit-bisect",
         "llm-traffic-record-replay",
@@ -3716,6 +3729,18 @@
       ],
       "skills": [
         "llm-rubric-clause-collision"
+      ]
+    },
+    {
+      "name": "agent-evidence-review-item-check",
+      "claude_manifest": "plugins/agent-evidence-review-item-check/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/agent-evidence-review-item-check/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "agent-evidence-review-item-check"
       ]
     },
     {

@@ -1,0 +1,12 @@
+{
+  "name": "agent-evidence-review-item-check",
+  "version": "1.0.0",
+  "description": "Check an evidence or literature review that agents drafted from fetched excerpts before publishing it or building a synthesis on it: a verbatim-quote gate that pools a section's sources still passes a quote credited to the wrong post or paper. Run a per-item cited-source check, give an independent verifier the full texts, correct whole items and mark them as the editor's, set one rule per claim and apply it to every work, and rerun keyword scans with verbs and non-Latin text.",
+  "author": {
+    "name": "voitta-ai"
+  },
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}
