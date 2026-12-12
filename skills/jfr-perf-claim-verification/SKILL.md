@@ -131,9 +131,10 @@ jfr print --events jdk.ExecutionSample --stack-depth 64 <pod>.jfr \
 - **Use `--stack-depth 64`.** It matches the recording's default `stackdepth`. A deeper stack loses
   frames only on the root side, so a frame near the leaf still counts. "cut" counts those stacks.
 - **Compare whole paths.** On each build, take the whole path that turns the same input into
-  bytes, not one inner call. In the verified run, the new path took 1.67 times the samples per
-  request of the old path. Against the old path's inner `toByteArray` alone, it took 2.91 times.
-  The claim's 2.05 times sat between the two, and the claim did not say which frames it counted.
+  bytes, not one inner call. In the verified run, the whole new path took 1.72 times the samples
+  per request of the whole old path. Against the old path's inner `toByteArray` alone, it took
+  3.00 times. The claim's 2.05 times sat between the two, and the claim did not say which frames
+  it counted.
 - **To check "P% of X is Y called from Z", use a chain.** `X+Y-Z` counts samples whose stack holds
   X and Y but not Z.
 - **To rank leaf frames, use the `self` lines.**
