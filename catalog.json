@@ -1461,6 +1461,20 @@
       "summary": "Fix an LLM scoring rubric that keeps missing a class of input below its gate although the prompt already names the right keywords: a clause collision, where a broad negative rule matches the item by shape while the positive clause matches it by subject. Covers narrowing the colliding rule with a carve-out, the whole-window A/B that shows the negatives did not flatten, and reading the floor of the passes and ceiling of the failures against the gate."
     },
     {
+      "name": "jfr-perf-claim-verification",
+      "path": "skills/jfr-perf-claim-verification/SKILL.md",
+      "files": [
+        "scripts/jfr-frames.awk",
+        "scripts/jfr-cpuload.awk",
+        "scripts/jfr-thread-cpu.awk"
+      ],
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "A JFR sample count is not CPU, so a claim that a code path is N% of CPU samples, or K times the baseline per request, can be right about samples and still overstate the CPU: in the verified run the execution sampler saw about 22% of Java-thread CPU on both pods. Covers recording a canary pod and a control pod at the same time with the four secret-bearing events (environment variables, system properties, JVM arguments, process command lines) switched off, copying out only the CPU events with jfr scrub, counting inclusive samples per frame at --stack-depth 64 on like-for-like whole paths, checking the per-tick cap of 5 Java threads and the samples per JVM CPU-second across the pods, measuring how much Java-thread CPU the samples see, and reporting the per-request cost as a floor and an estimate, never a ceiling. Ships three awk helpers, jfr-frames, jfr-cpuload and jfr-thread-cpu. Verified 2026-12-11 on JDK 21.0.6."
+    },
+    {
       "name": "guarantee-path-census",
       "path": "skills/guarantee-path-census/SKILL.md",
       "hosts": [
@@ -1709,6 +1723,7 @@
         "github-actions-multiarch-image-native-runners",
         "python-sslcontext-alpn-403",
         "llm-rubric-clause-collision",
+        "jfr-perf-claim-verification",
         "guarantee-path-census",
         "failing-test-break-commit-bisect",
         "llm-traffic-record-replay",
@@ -3716,6 +3731,18 @@
       ],
       "skills": [
         "llm-rubric-clause-collision"
+      ]
+    },
+    {
+      "name": "jfr-perf-claim-verification",
+      "claude_manifest": "plugins/jfr-perf-claim-verification/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/jfr-perf-claim-verification/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "jfr-perf-claim-verification"
       ]
     },
     {
