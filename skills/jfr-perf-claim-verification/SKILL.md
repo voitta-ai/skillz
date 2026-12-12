@@ -3,7 +3,7 @@ name: jfr-perf-claim-verification
 description: |
   Check a JDK Flight Recorder (JFR) claim about a code path's CPU cost ("method X is N% of CPU
   samples", "K times the baseline per request"). Record a canary pod and a control pod at the
-  same time, then convert samples to CPU as a range, not a single number. Use when: (1) a
+  same time, then convert samples to CPU as a floor and an estimate. Use when: (1) a
   performance PR or report cites JFR sample shares as CPU cost; (2) you must run `jcmd JFR.start`
   in a production Kubernetes pod without copying environment variables, system properties or JVM
   arguments out of it; (3) you compare per-request cost between two pods that carry different
@@ -109,8 +109,10 @@ wc -c $p.jfr                                                           # must ma
 $K exec $p -c <container> -- rm -f /tmp/check.jfr /tmp/check-scrubbed.jfr
 ```
 
-- **Check the copy.** `jfr summary <pod>.jfr` must list only those events, plus `jdk.Checkpoint`
-  and `jdk.Metadata`.
+- **Check the copy.** `jfr summary` lists every event type, most with Count 0 (185 rows, 8
+  nonzero, on JDK 21). Every row with a nonzero Count must be one of those events,
+  `jdk.Checkpoint` or `jdk.Metadata`:
+  `jfr summary <pod>.jfr | awk '$1 ~ /^jdk\./ && $2 > 0'`.
 - **Expect keyword hits on names.** A scan such as `strings <pod>.jfr | grep -i` finds
   `jvmArguments` and `InitialEnvironmentVariable`. These are type and field names in each chunk's
   metadata, not values.
@@ -135,6 +137,8 @@ jfr print --events jdk.ExecutionSample --stack-depth 64 <pod>.jfr \
 - **To check "P% of X is Y called from Z", use a chain.** `X+Y-Z` counts samples whose stack holds
   X and Y but not Z.
 - **To rank leaf frames, use the `self` lines.**
+- **Check zeros.** An entry marked `[never sampled: <frame>]` is a true zero or a mistyped name.
+  Check the name before reporting zero.
 
 ### 5. Check that both pods' samples are on one scale
 
@@ -170,7 +174,7 @@ jfr print --events jdk.ThreadCPULoad <pod>.jfr | awk -v cpus=<n> -f scripts/jfr-
   takes one thread per 20 ms, and threads idling in native waits fill that slot: 29,850 of 30,000
   possible in the verified run. Say that JNI compression or crypto is unmeasured.
 
-### 7. Normalize per request and give a range
+### 7. Normalize per request: a floor and an estimate
 
 - **Count requests over the exact window.** Get each pod's request count from your metrics.
 - **Check the request mix.** Compare it by route and by caller. The per-request figures assume both
@@ -191,8 +195,8 @@ jfr print --events jdk.ThreadCPULoad <pod>.jfr | awk -v cpus=<n> -f scripts/jfr-
 
 - **Settings.** `JFR.check verbose=true` shows `enabled=false` for the four events on both pods,
   before the recording ends.
-- **Copy.** `jfr summary` of each copy lists only the included events, and the byte counts match
-  on both sides.
+- **Copy.** In `jfr summary` of each copy, every row with a nonzero Count is an included event,
+  `jdk.Checkpoint` or `jdk.Metadata`. The byte counts match on both sides.
 - **Cleanup.** `JFR.check` reports no recordings afterwards, and the files are gone from `/tmp`.
 - **Steady samples.** Per-minute sample counts are steady. If the first minute is an outlier,
   drop it.
@@ -205,8 +209,14 @@ jfr print --events jdk.ThreadCPULoad <pod>.jfr | awk -v cpus=<n> -f scripts/jfr-
 
 Verified on 2026-12-11 with JDK 21.0.6 (Corretto): two pods on the same 16-vCPU instance type, 10
 minutes, profile settings. The canary wrote log records with a new JSON serializer; the control
-pod used protobuf. A PR claimed the JSON builder was 8.4% of CPU samples, at 2.05 times
-protobuf's samples per request.
+pod used protobuf. A PR made two claims:
+
+- The JSON builder was 8.4% of CPU samples, at 2.05 times protobuf's samples per request.
+- A rewrite that removes 63-66% of the builder's time would save "about 5% of sampled CPU".
+
+Two frames are counted on the canary. The builder is the claim's frame. The whole serializer
+path, the builder plus the codec's Java part, is like-for-like with the control's whole protobuf
+path. Each figure below names which one it uses.
 
 | | canary | control |
 |---|---:|---:|
@@ -217,21 +227,27 @@ protobuf's samples per request.
 | samples per JVM CPU-second | 21.2 | 20.9 |
 | Java-thread CPU seen by samples | 22.6% | 21.8% |
 | GC and VM threads, share of JVM CPU | 6.0% | 4.4% |
-| serializer path, share of samples | 7.86% | 5.50% |
+| JSON builder, share of samples | 7.64% | - |
+| whole serializer path, share of samples | 7.86% | 5.50% |
+| whole serializer path, samples per million requests | 1,445 | 840 |
 
-- **The share.** The JSON builder was 7.64% of samples, against the claim's 8.4% (recorded at a
+- **The share.** The builder was 7.64% of samples, against the claim's 8.4% (recorded at a
   different hour).
-- **The per-request ratio.** The JSON builder took 1.67 times the samples of the whole protobuf
-  path. Against protobuf's `toByteArray` alone it took 2.91 times. The claim said 2.05 times.
+- **The per-request ratio.** Against the control's whole protobuf path, the whole JSON path took
+  1.72 times the samples per request, and the builder alone 1.67 times. Against protobuf's
+  `toByteArray` alone, the two took 3.00 and 2.91 times. The claim said 2.05 times.
 - **The ratio held, the CPU did not.** The cap did not bind and the two pods sampled on one scale,
-  so the per-request ratio held. But samples saw only about 22% of Java-thread CPU.
-  - The extra cost was at least +0.8% of the control's JVM CPU per request (fully sampled).
-  - It was about +3.8% if coverage was uniform (proportional).
+  so the per-request ratio held. But samples saw only about 22% of Java-thread CPU. For the whole
+  JSON path against the whole protobuf path:
+  - The floor was +0.83% of the control's JVM CPU per request, fully sampled: 1,445 against 840
+    samples per million requests, at 10 ms each.
+  - The estimate was +3.8% if coverage was uniform: 7.86% x 0.868 ms against 5.50% x 0.732 ms.
   - JNI compression comes on top and was not measured.
   - The only ceiling came from outside JFR. An A/B of container CPU per request, which includes the
     compression, showed no change beyond its 4-5% hourly noise.
-- **The claimed saving.** "About 5% of sampled CPU" became at least 1% of JVM CPU, and about 5%
-  only if coverage was uniform.
+- **The claimed saving.** It applies to the builder alone. The builder's fully sampled time was
+  1.62% of the canary's JVM CPU, so removing 63-66% of it saves at least 1.0%. About 5% (7.64% x
+  0.63-0.66) holds only if coverage was uniform.
 - **A false JIT spike.** The canary's JIT threads looked like seven cores. That was only their
   first `ThreadCPULoad` event.
 
@@ -243,7 +259,7 @@ protobuf's samples per request.
 - **When the scales differ.** If samples per JVM CPU-second differ between the pods, do not compare
   raw samples per request. Use the proportional figure and say why.
 - **JDK 25 and later.** `jdk.CPUTimeSample` (JEP 509, experimental, Linux) samples by CPU time. Not
-  tried here; it may narrow the range of step 7.
+  tried here; it may narrow the gap between the floor and the estimate of step 7.
 
 ## References
 

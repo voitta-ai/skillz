@@ -12,8 +12,10 @@
 #
 # Prints: total samples; "cut", the samples whose stack was printed with "..." (deeper than
 # --stack-depth or than the recording's stackdepth; only root-side frames are lost, so frames near
-# the leaf still count); samples per minute; "incl <entry> <count> <percent of total>"; and
-# "self <count> <leaf frame>" for every leaf frame (sort -k2 -nr for the top ones).
+# the leaf still count); samples per minute; "incl <entry> <count> <percent of total>", marked
+# "[never sampled: <frame>]" for a frame of the entry that no sample holds (a true zero or a
+# mistyped name); and "self <count> <leaf frame>" for every leaf frame (sort -k2 -nr for the top
+# ones). With no samples at all it prints a message and exits 1.
 BEGIN {
 	np = split(frames, pats, " ")
 	for (i = 1; i <= np; i++) {
@@ -37,7 +39,7 @@ inst {
 	if (f == "...") { cut = 1; next }
 	sub(/\(.*/, "", f)
 	if (leaf == "") leaf = f
-	if (f in want) seen[f] = 1
+	if (f in want) { seen[f] = 1; ever[f] = 1 }
 	next
 }
 ins && /^\}/ {
@@ -57,8 +59,14 @@ ins && /^\}/ {
 	next
 }
 END {
+	if (!total) { print "no jdk.ExecutionSample events"; exit 1 }
 	printf "total %d\ncut %d\n", total, cuts
 	for (m in permin) printf "minute %s %d\n", m, permin[m]
-	for (i = 1; i <= np; i++) printf "incl %s %d %.2f%%\n", pats[i], incl[i], total ? 100 * incl[i] / total : 0
+	for (i = 1; i <= np; i++) {
+		printf "incl %s %d %.2f%%", pats[i], incl[i], 100 * incl[i] / total
+		# A frame no sample holds is a true zero or a mistyped name; say which to check.
+		for (j = 1; j <= nt[i]; j += 2) if (!(tok[i, j] in ever)) printf "  [never sampled: %s]", tok[i, j]
+		printf "\n"
+	}
 	for (f in self) printf "self %d %s\n", self[f], f
 }
