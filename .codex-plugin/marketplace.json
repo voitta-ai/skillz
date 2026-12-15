@@ -772,6 +772,11 @@
       "description": "Fix an LLM scoring rubric that misses a whole class of input below its gate even though the prompt already names the right keywords: the cause is a clause collision, where a broad negative rule describes the item by shape while the positive clause describes it by subject. Narrow the colliding rule, then A/B the whole live window and read the two margins against the gate."
     },
     {
+      "name": "jfr-perf-claim-verification",
+      "source": "./plugins/jfr-perf-claim-verification/",
+      "description": "Check a JDK Flight Recorder (JFR) claim about a code path's CPU cost on a canary pod and a control pod before it is quoted as CPU: record both pods at the same time with the secret-bearing events off, copy out only the CPU events, count inclusive samples per frame, check that both pods sampled on one scale, measure how much Java-thread CPU the samples see, and report the per-request cost as a floor and an estimate, since JFR gives no ceiling."
+    },
+    {
       "name": "guarantee-path-census",
       "source": "./plugins/guarantee-path-census/",
       "description": "Review or finish a change whose deliverable is a rule, not a feature, by enumerating every path from input to the guarded output (immediate, batch, deferred, cross-process, staleness) instead of grading the decision point; six construction rules and how to judge findings in this family."
