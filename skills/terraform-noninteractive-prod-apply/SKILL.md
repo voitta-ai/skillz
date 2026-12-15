@@ -280,9 +280,10 @@ a path there: an agent's shell does not keep variables between calls.
    Terraform`, which the `Plan:` count leaves out; and a block that ends at
    `Plan:` misses the `Changes to Outputs:` that terraform prints after it, so
    a changed output passed as SAME.
-3. Only on SAME: `echo yes > /path/to/apply.fifo`. Anything else cancels: `no`
-   prints `Apply cancelled.`, and EOF prints `Error: error asking for
-   approval: EOF`. Both exit 1 and leave state alone (terraform 1.14.5). If a
+3. Only on SAME: `echo yes > /path/to/apply.fifo`. A difference means no answer
+   yet: read "A difference is not always a bad plan" below. Any answer but `yes`
+   cancels: `no` prints `Apply cancelled.`, and EOF prints `Error: error asking
+   for approval: EOF`. Both exit 1 and leave state alone (terraform 1.14.5). If a
    second `Enter a value:` appears later, the wrapper retried and re-planned:
    the plan on screen is one you have not read, so answer `no` and review again.
 4. Success is `Apply complete!` in the log. `exit=0` is the wrapper's status,
@@ -307,6 +308,22 @@ this is `yes |` with extra steps.
 Reported by a peer session from a prod apply (2026-12-15): the prompt came 27
 seconds after launch, there was one prompt, the 22 action lines matched the
 reviewed plan, and the apply completed.
+
+**A difference is not always a bad plan.** In that apply, a whole-block compare
+run afterwards, between the plan reviewed 12 minutes earlier and the plan
+printed at the prompt, differed in exactly one place: the
+`elbv2.k8s.aws/checkpoint` and `checkpoint-timestamp` annotations of a
+`kubernetes_manifest` TargetGroupBinding that the plan was destroying. The load
+balancer controller had reconciled the object 207 seconds after the plan. The
+action lines, the `Plan:` line and every other value matched. A resource that
+terraform shares with a controller can change between plan and apply on every
+reconcile, so a strict compare answers `no` to a plan that was fine, and a
+re-plan can hit the same churn. Do not loosen the compare to skip lines: a
+skipped line is a blind spot. Read the diff instead. If every differing line is
+an attribute the controller writes and the action on the object is the same,
+show the diff to whoever approved the reviewed plan and answer `yes` on their
+word. Any other difference, or nobody to ask: answer `no` and review the printed
+plan as a new plan.
 
 **An apply can report fewer changes than its plan.** A module's `depends_on`
 defers the data sources inside it to apply time, so a resource that reads one is
