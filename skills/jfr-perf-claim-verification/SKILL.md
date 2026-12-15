@@ -31,9 +31,9 @@ samples and still overstate the CPU. Checking it on production pods can also lea
 things go wrong:
 
 1. **The raw file carries secrets.** By default JFR records environment variables
-   (`jdk.InitialEnvironmentVariable`), system properties (`jdk.InitialSystemProperty`), JVM
-   arguments (`jdk.JVMInformation`) and process command lines (`jdk.SystemProcess`). A raw `.jfr`
-   copied off the pod carries all of them.
+   (`jdk.InitialEnvironmentVariable`), system properties (`jdk.InitialSystemProperty`), security
+   properties (`jdk.InitialSecurityProperty`), JVM arguments (`jdk.JVMInformation`) and process
+   command lines (`jdk.SystemProcess`). A raw `.jfr` copied off the pod carries all of them.
 2. **`jfr print` shows 5 frames per stack by default.** It drops every frame more than five calls
    above the leaf, so inclusive counts come out low or zero.
 3. **Java samples are not CPU.** The execution sampler works on elapsed-time intervals and samples
@@ -68,13 +68,16 @@ $K exec <pod> -c <container> -- df -h /tmp           # room for the raw file
 Raw files were 140-230 MB for 10 minutes in the verified run. Also check the pod's
 ephemeral-storage limit: a pod that writes past it is evicted.
 
-Pick a control pod on the canary's instance type. Record both pods at the same time, because
-traffic mix and load change by the hour.
+Pick a control pod on the canary's instance type. Prefer one whose JVM is about as old and whose
+share of traffic is about the same, on the same node if you can. Note each pod's JVM uptime and
+request rate. Report any difference beside the per-request figures, and do not use it to explain a
+gap you did not measure. Record both pods at the same time, because traffic mix and load change by
+the hour.
 
 ### 2. Record both pods at once, with the secret-bearing events off
 
 ```bash
-OFF='jdk.InitialEnvironmentVariable#enabled=false jdk.InitialSystemProperty#enabled=false jdk.JVMInformation#enabled=false jdk.SystemProcess#enabled=false'
+OFF='jdk.InitialEnvironmentVariable#enabled=false jdk.InitialSecurityProperty#enabled=false jdk.InitialSystemProperty#enabled=false jdk.JVMInformation#enabled=false jdk.SystemProcess#enabled=false'
 for p in <canary-pod> <control-pod>; do
   $K exec $p -c <container> -- jcmd 1 JFR.start name=check settings=profile duration=600s \
     filename=/tmp/check.jfr $OFF &
@@ -83,16 +86,27 @@ wait
 ```
 
 `jcmd 1 help JFR.start` lists `event-setting=value` where the JDK supports it (verified on
-JDK 21). Before you rely on the settings, prove that they took:
+JDK 21). A setting for an event the JDK does not have only prints `Warning! The .jfc
+option/setting '...' doesn't exist.`, and the recording starts. So "Started recording" proves
+nothing about the settings. Prove that they took:
 
 ```bash
 $K exec <pod> -c <container> -- jcmd 1 JFR.check name=check verbose=true \
-  | grep -A1 -E 'jdk\.(InitialEnvironmentVariable|InitialSystemProperty|JVMInformation|SystemProcess)\)'
-# each of the four must show enabled=false
+  | grep -A1 -E 'jdk\.(InitialEnvironmentVariable|InitialSecurityProperty|InitialSystemProperty|JVMInformation|SystemProcess|ExecutionSample)\)'
+# each secret-bearing event listed must show enabled=false; jdk.ExecutionSample shows the period
 ```
 
-`settings=profile` samples Java stacks every 10 ms. With `duration`, the JVM stops the recording
-and writes the file itself.
+- **`enabled=true` on a secret-bearing event.** The setting did not take. A typo in its name looks
+  like this. `JFR.stop name=check` writes the raw file to the `filename` you gave at start, with
+  that event in it. Stop the recording, delete `/tmp/check.jfr` and fix the settings before you
+  start again.
+- **No line for one of the five.** This JDK does not have that event. `jdk.InitialSecurityProperty`
+  is not on every JDK.
+
+`settings=profile` samples Java stacks every 10 ms and `settings=default` every 20 ms. Write down
+the `period=` that `JFR.check` shows for `jdk.ExecutionSample` on each pod, and use it wherever a
+step below says "period". Do not assume 10 ms: the copy from step 3 does not hold it. With
+`duration`, the JVM stops the recording and writes the file itself.
 
 ### 3. Copy out only the CPU events
 
@@ -145,8 +159,8 @@ jfr print --events jdk.ExecutionSample --stack-depth 64 <pod>.jfr \
 
 - **The per-tick cap.** JFR samples at most 5 Java threads (and 1 native thread) per period:
   `MAX_NR_OF_JAVA_SAMPLES` in `jfrThreadSampler.cpp`, in jdk21u and jdk25u. Average samples per
-  tick = total / (duration / 10 ms). Near 5, the busier pod is undersampled. A histogram of samples
-  per printed millisecond shows the same:
+  tick = total / (duration / period), with the period from step 2. Near 5, the busier pod is
+  undersampled. A histogram of samples per printed millisecond shows the same:
 
   ```bash
   jfr print --events jdk.ExecutionSample --stack-depth 1 <pod>.jfr \
@@ -177,7 +191,8 @@ jfr print --events jdk.ThreadCPULoad <pod>.jfr | awk -v cpus=<n> -f scripts/jfr-
 
 ### 7. Normalize per request: a floor and an estimate
 
-- **Count requests over the exact window.** Get each pod's request count from your metrics.
+- **Count requests over the exact window.** Take each pod's own request counter over the window. A
+  load-balancer metric counts only the requests that pass through it.
 - **Check the request mix.** Compare it by route and by caller. The per-request figures assume both
   pods see the same mix.
 - **Compute two figures.** For the frames of step 4, with share = frame samples / all samples:
@@ -194,8 +209,11 @@ jfr print --events jdk.ThreadCPULoad <pod>.jfr | awk -v cpus=<n> -f scripts/jfr-
 
 ## Verification
 
-- **Settings.** `JFR.check verbose=true` shows `enabled=false` for the four events on both pods,
-  before the recording ends.
+- **Settings.** `JFR.check verbose=true` shows `enabled=false` on both pods for every
+  secret-bearing event it lists (five on a JDK that has `jdk.InitialSecurityProperty`), before the
+  recording ends.
+- **Period.** `JFR.check` shows the same `jdk.ExecutionSample` period on both pods. If it does not,
+  the pods are on different scales: see "When the scales differ".
 - **Copy.** In `jfr summary` of each copy, every row with a nonzero Count is an included event,
   `jdk.Checkpoint` or `jdk.Metadata`. The byte counts match on both sides.
 - **Cleanup.** `JFR.check` reports no recordings afterwards, and the files are gone from `/tmp`.
