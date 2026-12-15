@@ -14,8 +14,8 @@ description: |
   alternative, reproducing a wrapper's computed variables, and why a plan
   file is a secret.
 author: Claude Code
-version: 1.3.0
-date: 2026-08-24
+version: 1.4.0
+date: 2026-12-15
 ---
 
 # Non-interactive terraform prod apply: use a saved plan file, not `yes |`
@@ -97,6 +97,9 @@ by another operation after the plan was created.
 ```
 
 That error is the feature. `yes |` would have silently applied the new plan.
+
+If the repo lets only the wrapper run and the wrapper takes no plan file, use
+"When only the wrapper may run" below.
 
 ## Reproducing what the wrapper computes
 
@@ -230,6 +233,106 @@ change`, Deployments updated in place - while actually setting every prod pod's
 image tag to the literal string `-no-color`. It was caught only by opening the
 deployment diff. So: guard that no image changes, and confirm the wrapper
 echoed a real version.
+
+## When only the wrapper may run: answer the prompt through a FIFO
+
+Some repos allow a prod apply only through the wrapper, with no direct
+`terraform` command. The saved plan above then has nowhere to go, because the
+wrapper's own `terraform apply` line takes no plan file. (The `-var` flags are
+not what blocks it: terraform 1.14.5 accepts them next to a saved plan when
+each value equals the one in the plan, and refuses a different value with
+`Can't change variable when applying a saved plan`.) `echo yes |` still
+approves a plan you have not seen. The way out is to let the wrapper print its
+plan, read it, and answer afterwards, through a named pipe you control:
+
+```bash
+F=$SCRATCH/apply.fifo; LOG=$SCRATCH/apply.log      # SCRATCH: outside the repo
+rm -f "$F"; mkfifo "$F"
+(sleep 1800 > "$F") &       # holds the write end open: EOF at the prompt cancels the apply
+HOLDER=$!
+./apply.sh prod "$V1" "$V2" < "$F" > "$LOG" 2>&1; echo "exit=$?" >> "$LOG"   # the same arguments, in the same order, as the reviewed plan
+kill "$HOLDER"; rm -f "$F"
+```
+
+Run it in the background. The answer is a second command, so write `$F` out as
+a path there: an agent's shell does not keep variables between calls.
+
+1. Wait until the log shows `Enter a value:`.
+2. Compare the plan on screen with the plan you reviewed (`plan.txt`, the
+   output of the repo's plan command), as whole text. Terraform colors a
+   redirected log unless told not to, so strip the color codes on both sides:
+
+   ```bash
+   blk() { sed $'s/\x1b\\[[0-9;]*m//g' "$1" | awk '/^(Terraform will perform the following actions:|Changes to Outputs:)/{p=1} /^(─|Do you want to perform)/{p=0} p'; }
+   blk plan.txt > reviewed.blk; blk "$LOG" > printed.blk
+   [ -s reviewed.blk ] && diff reviewed.blk printed.blk && echo SAME
+   ```
+
+   The block runs from `Terraform will perform the following actions:` (or
+   `Changes to Outputs:`, when only outputs change) to the rule line that ends
+   a plan, or to the approval question in the log. It holds every action, every
+   attribute value, every forget line and every output change. `[ -s ]` keeps
+   an empty review (a wrong path, a header worded differently) from reading as
+   a match. Do not stop at the `Plan:` line, and do not compare only its count
+   and the sorted `# ... will be` lines. A reviewed `"one" -> "two"` against a
+   printed `"one" -> "three"` gave the same `Plan:` line and the same action
+   lines; `will be|must be` does not match `will no longer be managed by
+   Terraform`, which the `Plan:` count leaves out; and a block that ends at
+   `Plan:` misses the `Changes to Outputs:` that terraform prints after it, so
+   a changed output passed as SAME.
+3. Only on SAME: `echo yes > /path/to/apply.fifo`. A difference means no answer
+   yet: read "A difference is not always a bad plan" below. Any answer but `yes`
+   cancels: `no` prints `Apply cancelled.`, and EOF prints `Error: error asking
+   for approval: EOF`. Both exit 1 and leave state alone (terraform 1.14.5). If a
+   second `Enter a value:` appears later, the wrapper retried and re-planned:
+   the plan on screen is one you have not read, so answer `no` and review again.
+4. Success is `Apply complete!` in the log. `exit=0` is the wrapper's status,
+   not terraform's. The log holds the printed plan, so the plan-file rules above
+   apply to it: outside the repo, deleted after the apply, never pasted into a
+   chat.
+
+Why the answer lands on the plan you read: after `yes` terraform applies the
+plan it printed, not a new one. With the configuration and an upstream data
+source both changed during the wait, `yes` still applied the printed values. It
+also keeps the state lock while it waits at the prompt: a second `terraform plan
+-lock-timeout=0` run during the wait failed with `Error acquiring the state
+lock` (local backend), so nothing else can apply in between. The 1800 seconds
+are a deadline on the review: when the holder's `sleep` ends, the prompt reads
+EOF and the apply is cancelled, so a forgotten session does not hold the lock
+for ever.
+
+What it does not give you is the `Saved plan is stale` failure. The wrapper
+computes a fresh plan on every run, so the diff is the whole gate; skip it and
+this is `yes |` with extra steps.
+
+Reported by a peer session from a prod apply (2026-12-15): the prompt came 27
+seconds after launch, there was one prompt, the 22 action lines matched the
+reviewed plan, and the apply completed.
+
+**A difference is not always a bad plan.** In that apply, a whole-block compare
+run afterwards, between the plan reviewed 12 minutes earlier and the plan
+printed at the prompt, differed in exactly one place: the
+`elbv2.k8s.aws/checkpoint` and `checkpoint-timestamp` annotations of a
+`kubernetes_manifest` TargetGroupBinding that the plan was destroying. The load
+balancer controller had reconciled the object 207 seconds after the plan. The
+action lines, the `Plan:` line and every other value matched. A resource that
+terraform shares with a controller can change between plan and apply on every
+reconcile, so a strict compare answers `no` to a plan that was fine, and a
+re-plan can hit the same churn. Do not loosen the compare to skip lines: a
+skipped line is a blind spot. Read the diff instead. If every differing line is
+an attribute the controller writes and the action on the object is the same,
+show the diff to whoever approved the reviewed plan and answer `yes` on their
+word. Any other difference, or nobody to ask: answer `no` and review the printed
+plan as a new plan.
+
+**An apply can report fewer changes than its plan.** A module's `depends_on`
+defers the data sources inside it to apply time, so a resource that reads one is
+planned as an in-place update to `(known after apply)`, and the update is
+dropped if the value read turns out unchanged. A local test on terraform 1.14.5
+planned `2 to change` and applied `1 changed`; the prod apply above planned 6
+and applied 2. Check the result by address, not by count.
+`terraform-depends-on-defers-data-source-forced-replacement` covers the planning
+side.
 
 ## Checklist
 
