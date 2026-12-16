@@ -122,9 +122,10 @@ The staged split is the fix; these unstick a teardown that has already jammed.
   `terraform state list | grep listener_rule`), then run the full apply against
   now-unreferenced target groups. If that targeted plan fails with
   `Moved resource instances excluded by targeting`, the state still has pending
-  `moved` blocks: add a `-target` for each address the error lists. They only change
-  address. An environment that has already applied the moves does not need this, so
-  the same command can pass in dev and fail in prod.
+  `moved` blocks: add a `-target` for each address the error lists, and check that
+  the plan shows those as moves only, because any other change on them applies too.
+  An environment that has already applied the moves does not need this, so the same
+  command can pass in dev and fail in prod.
 - **A clean-tree guard refuses the next apply** — once neither the config nor the
   state needs a provider, `terraform init` drops it from `.terraform.lock.hcl` and
   leaves the tree dirty. Restore the file with `git checkout -- .terraform.lock.hcl`,
