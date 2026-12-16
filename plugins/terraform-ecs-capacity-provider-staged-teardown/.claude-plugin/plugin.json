@@ -1,7 +1,7 @@
 {
   "name": "terraform-ecs-capacity-provider-staged-teardown",
   "description": "Tear down an ECS-on-EC2 capacity-provider stack when a single terraform apply deadlocks with ResourceInUseException: destroy order is the reverse of the dependency graph, so compute tears down before the workload; split into two sequential untargeted applies, workload first, infra second.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": {
     "name": "voitta-ai"
   },

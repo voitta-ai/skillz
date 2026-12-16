@@ -14,8 +14,8 @@ description: |
   provider's in-use check requires. Fix: split into two sequential applies (two stacked
   PRs), workload first, infra second. Each stays a clean untargeted apply.
 author: Claude Code
-version: 1.2.0
-date: 2026-07-27
+version: 1.3.0
+date: 2026-12-16
 ---
 
 # Staged teardown of an ECS capacity-provider stack
@@ -120,7 +120,16 @@ The staged split is the fix; these unstick a teardown that has already jammed.
 - **Target group "in use by a listener or a rule"** — apply just the rules first
   (`terraform apply -target='...aws_lb_listener_rule.<r>'`, or every address from
   `terraform state list | grep listener_rule`), then run the full apply against
-  now-unreferenced target groups.
+  now-unreferenced target groups. If that targeted plan fails with
+  `Moved resource instances excluded by targeting`, the state still has pending
+  `moved` blocks: add a `-target` for each address the error lists, and check that
+  the plan shows those as moves only, because any other change on them applies too.
+  An environment that has already applied the moves does not need this, so the same
+  command can pass in dev and fail in prod.
+- **A clean-tree guard refuses the next apply** — once neither the config nor the
+  state needs a provider, `terraform init` drops it from `.terraform.lock.hcl` and
+  leaves the tree dirty. Restore the file with `git checkout -- .terraform.lock.hcl`,
+  and commit the removal in a PR.
 - **Give it time.** Service drain plus EC2 termination plus cluster delete
   legitimately runs many minutes. A 5-10 minute command timeout SIGTERMs the apply
   mid-flight and leaves exactly the stale lock above — the timeout manufactures the
