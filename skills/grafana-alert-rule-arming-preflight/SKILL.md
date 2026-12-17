@@ -23,9 +23,12 @@ description: |
   (10) a create_before_destroy group move fails with `403 putAlertRuleGroupForbidden {}` after
   about 2 minutes of provider retries -- the workspace alert-rule quota (AMG: 100, not adjustable)
   cannot hold both copies; check GET /api/org/quotas and see section 8 fact 4.
+  (11) the rules are Prometheus or AMP rule groups (`aws_prometheus_rule_group_namespace`), which
+  have no eval endpoint, or an `absent()` / `absent_over_time()` rule guards a counter: section 9
+  replays them over history.
 author: Claude Code
-version: 1.5.0
-date: 2026-10-01
+version: 1.6.0
+date: 2026-12-17
 ---
 
 # Grafana alert rule arming preflight
@@ -301,6 +304,37 @@ holds exactly that one delete, apply it; then `plan -target='<group>' -out=c`, c
 create with no client uids, apply it. Measured gaps on 2026-10-01: about 40 s (19 rules) and 33 s
 (22 rules) with no rules for that region. Only do this when no rule of the group is pinned (fact 2).
 A pinned rule would be deleted with the old group.
+
+### 9. Prometheus and AMP rule groups: replay them over history (measured 2026-12-17)
+
+Rules in a Prometheus-compatible ruler (`aws_prometheus_rule_group_namespace`, Mimir, Thanos) have no
+`/api/v1/eval`. A plan shows only their text, and `promtool test rules` runs them on series that the
+author invented. Replay them on the real series, for your own PR and for one that you review:
+
+1. **Take the expression as rendered.** Templates fill in selectors and thresholds, so read it from
+   the plan: the `+` lines of the rule group's `data`, joined. Count the expressions. The number must
+   equal the rules that the change adds or edits.
+2. **Run `query_range` on each one over one or two weeks, up to now**, with a step of 5 minutes or
+   less. Print the intervals in which it returns a sample. The rule fires when an interval is at
+   least as long as its `for`.
+3. **Include a known incident as the positive control.** The rule that should catch it must be true
+   in it, and the rule that should stay quiet must not be. "Never true" for every rule proves
+   nothing by itself.
+4. **Probe a missing series with a label value that does not exist** (`tenant="nosuch"`). A result
+   means that the rule fires when the series disappears. No result means that it goes blind. The
+   same probe shows when a separate "counter missing" rule is redundant: an expression with
+   `or vector(0)` already fires.
+5. **For `absent()` and `absent_over_time()`, measure the longest real gap per label value**, from
+   the consecutive timestamps of `count(<series>)`. Many client libraries create a labelled counter
+   at its first increment, so a failure counter is absent while nothing fails. A window that was
+   calibrated while failures were common becomes a false alert once they stop.
+
+   Measured: the PR of a rule with a 26-hour window said that the longest gap in 14 days was 310
+   minutes, and its promtool tests passed. Within three days the counter was absent for 42 hours on
+   healthy pods, and the rule would have fired for 16 hours.
+
+After the apply, `GET <workspace>/api/v1/rules` lists what the ruler evaluates. Check the number of
+rules per group, `health: ok` and `state: inactive`.
 
 ## Verification (after apply)
 
