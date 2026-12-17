@@ -360,6 +360,8 @@ environments and older Codex versions.
 | [`gmail-split-delivery-unrecognized-route` plugin](./plugins/gmail-split-delivery-unrecognized-route/) | plugin | Claude, Codex | Single-skill plugin: gmail-split-delivery-unrecognized-route |
 | [prior-art-before-building](./skills/prior-art-before-building/SKILL.md) | skill | Claude, Codex | Before building a technical wheel (protocol client, transport adapter, parser, crypto or auth flow, format converter), search for existing libraries, other projects' adapters and forks, and record each as used, diffed against, copied from or rejected, with the reason. Opinionated product behaviour is exempt. |
 | [`prior-art-before-building` plugin](./plugins/prior-art-before-building/) | plugin | Claude, Codex | Single-skill plugin: prior-art-before-building |
+| [aws-iam-narrowing-prove-nothing-breaks](./skills/aws-iam-narrowing-prove-nothing-breaks/SKILL.md) | skill | Claude, Codex | Prove from CloudTrail and Access Advisor records that an IAM narrowing (a new Deny, or a Condition such as ec2:Vpc on an Allow) breaks no real caller before prod: page lookup-events to the end, filter by role, resolve each touched resource (a deleted one through its create event) to the value the condition tests, read a controller's next inputs, and count a soak only if the narrowed path ran. |
+| [`aws-iam-narrowing-prove-nothing-breaks` plugin](./plugins/aws-iam-narrowing-prove-nothing-breaks/) | plugin | Claude, Codex | Single-skill plugin: aws-iam-narrowing-prove-nothing-breaks |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries
