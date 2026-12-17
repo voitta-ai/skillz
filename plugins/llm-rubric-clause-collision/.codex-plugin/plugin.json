@@ -1,6 +1,6 @@
 {
   "name": "llm-rubric-clause-collision",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Fix an LLM scoring rubric that misses a whole class of input below its gate even though the prompt already names the right keywords: the cause is a clause collision, where a broad negative rule describes the item by shape while the positive clause describes it by subject. Narrow the colliding rule, then A/B the whole live window and read the two margins against the gate.",
   "author": "voitta-ai",
   "homepage": "https://github.com/voitta-ai/skillz",
