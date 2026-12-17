@@ -1539,6 +1539,15 @@
         "codex"
       ],
       "summary": "Search for existing implementations before building a protocol client, transport adapter, parser, crypto/auth flow or format converter; record each find as used, diffed against, copied from or rejected, with the reason, in the task or issue text or the PR description. Product behaviour (policies, voice, gating) is exempt."
+    },
+    {
+      "name": "aws-iam-narrowing-prove-nothing-breaks",
+      "path": "skills/aws-iam-narrowing-prove-nothing-breaks/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Before an IAM narrowing (a new Deny, or a Condition such as ec2:Vpc on an Allow) reaches prod, prove from usage records that no real caller breaks: CloudTrail Event History per action, paged to the end and filtered by role; each touched resource resolved to the value the condition tests, a deleted one through its create event; a controller's next-reconcile inputs; Access Advisor at action level; a soak counts only if the narrowed path ran."
     }
   ],
   "collections": [
@@ -1734,7 +1743,8 @@
         "github-actions-release-step-dry-run",
         "react-select-phantom-selection",
         "gmail-split-delivery-unrecognized-route",
-        "prior-art-before-building"
+        "prior-art-before-building",
+        "aws-iam-narrowing-prove-nothing-breaks"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -3849,6 +3859,18 @@
       ],
       "skills": [
         "prior-art-before-building"
+      ]
+    },
+    {
+      "name": "aws-iam-narrowing-prove-nothing-breaks",
+      "claude_manifest": "plugins/aws-iam-narrowing-prove-nothing-breaks/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/aws-iam-narrowing-prove-nothing-breaks/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "aws-iam-narrowing-prove-nothing-breaks"
       ]
     }
   ],
