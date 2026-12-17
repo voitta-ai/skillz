@@ -97,11 +97,8 @@ gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f title='<title>'
 `-F key=@file` reads the value from the file. `-f` sends the literal string.
 
 `gh pr merge` was not affected in the observed session, so keep using it.
-If you want the whole sequence on REST anyway, the equivalent is:
-
-```bash
-gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge -f merge_method=merge   # or squash / rebase
-```
+Do not swap it for the REST merge endpoint: that endpoint cannot add a PR to
+a merge queue, which `gh pr merge` can.
 
 ## Verification
 
@@ -123,10 +120,13 @@ gh pr edit B --base main && gh pr merge B --merge
 # GraphQL: Projects (classic) is being deprecated ... (repository.pullRequest.projectCards)
 # exit 1; B still based on A's branch; merge never ran
 
-gh api -X PATCH repos/<owner>/<repo>/pulls/B -f base=main --jq .base.ref
-# main
-gh pr merge B --merge
+[ "$(gh api -X PATCH repos/<owner>/<repo>/pulls/B -f base=main --jq .base.ref)" = main ] \
+  && gh pr merge B --repo <owner>/<repo> --merge
 ```
+
+Keep the merge gated on the retarget, as the failing `&&` line was. Run
+as two separate commands, a rejected PATCH leaves B on A's branch and the
+merge still goes ahead, into A's branch instead of `main`.
 
 ## Notes
 
