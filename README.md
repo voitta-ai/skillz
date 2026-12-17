@@ -358,6 +358,8 @@ environments and older Codex versions.
 | [`react-select-phantom-selection` plugin](./plugins/react-select-phantom-selection/) | plugin | Claude, Codex | Single-skill plugin: react-select-phantom-selection |
 | [gmail-split-delivery-unrecognized-route](./skills/gmail-split-delivery-unrecognized-route/SKILL.md) | skill | Claude, Codex | Share one domain between Google Workspace and a third-party inbound mail service so addresses with no Google account go to the other service and real users keep their mail. The Gmail routing-rule dialog ticks Active user accounts by default, which reroutes every real user's mail; record-set UPSERTs drop Google's MX. |
 | [`gmail-split-delivery-unrecognized-route` plugin](./plugins/gmail-split-delivery-unrecognized-route/) | plugin | Claude, Codex | Single-skill plugin: gmail-split-delivery-unrecognized-route |
+| [prior-art-before-building](./skills/prior-art-before-building/SKILL.md) | skill | Claude, Codex | Before building a technical wheel (protocol client, transport adapter, parser, crypto or auth flow, format converter), search for existing libraries, other projects' adapters and forks, and record each as used, diffed against, copied from or rejected, with the reason. Opinionated product behaviour is exempt. |
+| [`prior-art-before-building` plugin](./plugins/prior-art-before-building/) | plugin | Claude, Codex | Single-skill plugin: prior-art-before-building |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries
