@@ -805,6 +805,11 @@
       "name": "gmail-split-delivery-unrecognized-route",
       "source": "./plugins/gmail-split-delivery-unrecognized-route/",
       "description": "Share one domain between Google Workspace and a third-party inbound mail service so addresses with no Google account go to the other service and real users keep their mail. The Gmail routing-rule dialog ticks Active user accounts by default, which reroutes every real user's mail; record-set UPSERTs drop Google's MX."
+    },
+    {
+      "name": "prior-art-before-building",
+      "source": "./plugins/prior-art-before-building/",
+      "description": "Before building a technical wheel (protocol client, transport adapter, parser, crypto or auth flow, format converter), search for existing libraries, other projects' adapters and forks, and record each as used, diffed against, copied from or rejected, with the reason. Opinionated product behaviour is exempt."
     }
   ]
 }
