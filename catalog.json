@@ -1461,6 +1461,15 @@
       "summary": "Fix an LLM scoring rubric that keeps missing a class of input below its gate although the prompt already names the right keywords: a clause collision, where a broad negative rule matches the item by shape while the positive clause matches it by subject. Covers narrowing the colliding rule with a carve-out, the whole-window A/B that shows the negatives did not flatten, and reading the floor of the passes and ceiling of the failures against the gate."
     },
     {
+      "name": "gh-pr-edit-projects-classic-rest-fallback",
+      "path": "skills/gh-pr-edit-projects-classic-rest-fallback/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "gh pr edit (--base, --body, --title) fails with the Projects (classic) projectCards GraphQL deprecation error and leaves the PR unchanged; upgrade gh (2.82.1+ per release notes) or make the same edit through REST with gh api -X PATCH repos/<owner>/<repo>/pulls/<n>."
+    },
+    {
       "name": "guarantee-path-census",
       "path": "skills/guarantee-path-census/SKILL.md",
       "hosts": [
@@ -1709,6 +1718,7 @@
         "github-actions-multiarch-image-native-runners",
         "python-sslcontext-alpn-403",
         "llm-rubric-clause-collision",
+        "gh-pr-edit-projects-classic-rest-fallback",
         "guarantee-path-census",
         "failing-test-break-commit-bisect",
         "llm-traffic-record-replay",
@@ -3716,6 +3726,18 @@
       ],
       "skills": [
         "llm-rubric-clause-collision"
+      ]
+    },
+    {
+      "name": "gh-pr-edit-projects-classic-rest-fallback",
+      "claude_manifest": "plugins/gh-pr-edit-projects-classic-rest-fallback/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/gh-pr-edit-projects-classic-rest-fallback/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "gh-pr-edit-projects-classic-rest-fallback"
       ]
     },
     {

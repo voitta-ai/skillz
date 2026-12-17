@@ -777,6 +777,11 @@
       "description": "Fix an LLM scoring rubric that misses a whole class of input below its gate even though the prompt already names the right keywords: the cause is a clause collision, where a broad negative rule describes the item by shape while the positive clause describes it by subject. Narrow the colliding rule, then A/B the whole live window and read the two margins against the gate."
     },
     {
+      "name": "gh-pr-edit-projects-classic-rest-fallback",
+      "source": "./plugins/gh-pr-edit-projects-classic-rest-fallback/",
+      "description": "Get past gh pr edit failing with the Projects (classic) projectCards GraphQL deprecation error, which leaves the PR unchanged and stops a chained retarget-then-merge of stacked PRs. Upgrade gh, or retarget, retitle or rewrite the body through REST with gh api -X PATCH."
+    },
+    {
       "name": "guarantee-path-census",
       "source": "./plugins/guarantee-path-census/",
       "description": "Review or finish a change whose deliverable is a rule, not a feature, by enumerating every path from input to the guarded output (immediate, batch, deferred, cross-process, staleness) instead of grading the decision point; six construction rules and how to judge findings in this family."

@@ -1,0 +1,12 @@
+{
+  "name": "gh-pr-edit-projects-classic-rest-fallback",
+  "version": "1.0.0",
+  "description": "Get past gh pr edit failing with the Projects (classic) projectCards GraphQL deprecation error, which leaves the PR unchanged and stops a chained retarget-then-merge of stacked PRs. Upgrade gh, or retarget, retitle or rewrite the body through REST with gh api -X PATCH.",
+  "author": {
+    "name": "voitta-ai"
+  },
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}
