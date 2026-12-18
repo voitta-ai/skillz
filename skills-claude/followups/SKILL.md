@@ -15,7 +15,7 @@ description: |
   Covers the item format, the timer and the session that receives due items,
   handling due items read-only, and moving off the version 1 loop.
 author: Claude Code
-version: 2.0.0
+version: 2.0.1
 date: 2026-12-18
 source: https://github.com/voitta-ai/skillz
 source_file: skills/followups/SKILL.md
@@ -233,6 +233,6 @@ item would have come back 3 hours later.
 
 ## Related
 
-- `claude-session-three-names` — give the receiver a meaningful name, since `claim` records it and `list` shows it to everyone.
+- `rename-session` — give the receiver a meaningful name, since `claim` records it and `list` shows it to everyone.
 - `claude-code-cross-session-messaging` — to ask the receiving session about a check it ran, or hand it one.
 - `parallel-agent-session-collisions` — general duplicate-work hazards between sessions; this skill's lock covers only its own pass.
