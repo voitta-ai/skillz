@@ -118,7 +118,12 @@ def _pick(info, lang):
     manual = {k: v for k, v in manual.items() if k != "live_chat"}
     auto = info.get("automatic_captions") or {}
     original = (info.get("language") or "").strip()
-    wanted = lang or original or "en"
+    wanted = lang or original
+    if not wanted and len(manual) == 1:
+        # No language asked for or known: a sole manual track is the answer.
+        key = next(iter(manual))
+        return (key, "manual")
+    wanted = wanted or "en"
 
     def _find(tracks, code):
         if code in tracks:
@@ -155,14 +160,18 @@ _CUE_TIME = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2})[.,]\d{3}\s+-->")
 _TAG = re.compile(r"<[^>]*>")
 
 
-def vtt_text(vtt):
+def vtt_text(vtt, rolling=False):
     """Readable text from a WebVTT track: timing, cue settings and inline tags
-    removed, and the rolling duplicates of YouTube's auto captions collapsed
-    (each auto cue repeats the line before it). A coarse timestamp opens a
-    paragraph roughly every 30 seconds."""
+    removed. A coarse timestamp opens a paragraph roughly every 30 seconds.
+
+    With rolling=True (YouTube's auto tracks) each cue repeats the line of the
+    cue before it, so a line already present in the previous cue is dropped.
+    Only the previous cue is compared: a phrase said again later is kept, and
+    manual tracks are never deduplicated."""
     paragraphs = []
     current = []
-    recent = []
+    prev_cue = set()
+    this_cue = set()
     next_stamp = 0.0
     start = None
     in_cue = False
@@ -172,6 +181,7 @@ def vtt_text(vtt):
         if m:
             start = int(m.group(1) or 0) * 3600 + int(m.group(2)) * 60 + int(m.group(3))
             in_cue = True
+            prev_cue, this_cue = this_cue, set()
             continue
         if not raw.strip("\r"):
             # Only a truly empty line ends a cue: YouTube's auto cues open with
@@ -181,9 +191,12 @@ def vtt_text(vtt):
         if not in_cue:
             continue  # header, NOTE and STYLE blocks, cue identifiers
         text = html.unescape(_TAG.sub("", line)).strip()
-        if not text or text in recent:
+        if not text:
             continue
-        recent = (recent + [text])[-3:]
+        seen = text in prev_cue or text in this_cue
+        this_cue.add(text)
+        if rolling and seen:
+            continue
         if start is not None and start >= next_stamp:
             if current:
                 paragraphs.append(" ".join(current))
@@ -247,7 +260,7 @@ def transcript(url, lang=None):
         if not os.path.isfile(path):
             raise Refused("the subtitle track did not download")
         with open(path, encoding="utf-8", errors="replace") as fh:
-            text = vtt_text(fh.read())
+            text = vtt_text(fh.read(), rolling=kind != "manual")
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if not text.strip():
