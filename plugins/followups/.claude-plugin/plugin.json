@@ -1,7 +1,7 @@
 {
   "name": "followups",
   "description": "Per-machine dated follow-ups: a launchd timer with no model posts each item into a live Claude Code session's inbox when it is due. Item format, receiving-session claim, repeat and expiry, SessionStart hook, self-check.",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "author": {
     "name": "voitta-ai"
   },

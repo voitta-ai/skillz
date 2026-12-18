@@ -552,9 +552,9 @@
       "description": "Measure a repo's PR conversion rate (maintainer share, outside PRs waiting, unreleased commits, bot-only review) before sending a patch; on maintainer-driven repos send a spec-shaped issue with a kill condition instead."
     },
     {
-      "name": "claude-session-three-names",
-      "source": "./plugins/claude-session-three-names/",
-      "description": "One name for a Claude Code session everywhere: cc/cx launch wrappers, cc-names who/pick/sync, and a Stop hook that keeps the cmux tab title equal to the session's peer name."
+      "name": "rename-session",
+      "source": "./plugins/rename-session/",
+      "description": "Show a Claude Code session's three names (peer address, Remote Control, cmux workspace:tab) and rename them to one value: pick one of them, a new name, or nothing. cc-names show/set does the cmux part and prints the /rename line; cc/cx launch wrappers name all three at start; cc-names who/pick/sync."
     },
     {
       "name": "micronaut-endpoints-config-root-level",
