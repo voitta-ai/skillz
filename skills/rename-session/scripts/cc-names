@@ -187,7 +187,7 @@ def cmd_show(_args):
     rc_name = remote_control_name(s["pid"])
     print(f'session name:   {s["name"]} ({s["source"]})')
     if rc_name:
-        print(f"remote control: {rc_name}")
+        print(f"remote control: {rc_name} (launch name; /remote-control may have changed it since)")
     else:
         print("remote control: not readable locally; it follows the session name "
               "unless set with /remote-control <name>")
@@ -221,9 +221,10 @@ def cmd_set(args):
     else:
         print(f"session: type  /rename {name}")
     rc_name = remote_control_name(s["pid"])
-    if rc_name and rc_name != name:
-        print(f"remote control: type  /remote-control {name}")
-    elif not rc_name:
+    if rc_name:
+        # A launch name: the live value is not readable, so do not compare.
+        print(f"remote control: named at launch; type  /remote-control {name}")
+    else:
         print("remote control: follows /rename; if it was named with /remote-control, "
               f"type  /remote-control {name}")
     return retval
@@ -281,6 +282,11 @@ def cmd_pick(args):
 
 
 def cmd_sync(args):
+    if "--hook" in args:
+        # Retired: renaming happens only when asked. An old Stop hook entry
+        # must not keep retitling tabs.
+        print("cc-names: sync --hook is retired; remove it from your Stop hooks", file=sys.stderr)
+        return 0
     dry_run = "--dry-run" in args
     rows = live_sessions()
     if "--all" not in args:

@@ -32,13 +32,14 @@ source_file: skills/rename-session/SKILL.md
 
    ```
    session name:   <name> (user|derived)
-   remote control: <name> | not readable locally; it follows the session name unless set with /remote-control <name>
+   remote control: <name> (launch name; ...) | not readable locally; it follows the session name unless set with /remote-control <name>
    cmux:           <workspace>:<tab> | not in cmux
    ```
 
-   Claude Code stores no Remote Control name locally unless the session was
-   launched with `--remote-control <name>`, so treat "not readable" as unknown,
-   not as "none".
+   Claude Code stores no live Remote Control name locally. The only readable
+   value is a `--remote-control <name>` launch argument, which `/remote-control`
+   may have changed since. So treat "not readable" as unknown, not as "none",
+   and a launch name as possibly stale.
 2. **Ask one multiple-choice question** (Claude Code: `AskUserQuestion`; a host
    without one: a numbered list in the reply):
    - rename all to the session name;
@@ -210,9 +211,9 @@ to the socket in the message's `from=`, not to the name.
   peer names until someone runs `/rename`; launching through `cc` is what
   prevents it.
 - Earlier versions shipped `cc-names sync --hook` as a Stop hook that renamed
-  the tab after every turn. It is gone: renaming happens only when asked. A
-  settings.json Stop hook that still calls it now fails silently (it was
-  async); remove that entry.
+  the tab after every turn. It is retired: renaming happens only when asked,
+  and `sync --hook` now does nothing except print a note to stderr. Remove any
+  Stop hook entry that still calls it.
 - The registry file is per pid, and stale entries for exited pids remain
   until cleanup; `cc-names` drops any whose pid has no tty.
 - Sessions outside cmux (Terminal.app, launchd, cloud) show `-` for workspace
