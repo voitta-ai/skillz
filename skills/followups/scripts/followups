@@ -294,7 +294,7 @@ cmd_tick() {   # version 1's CronCreate job runs this; once the timer runs, the 
     echo "NOT OWNER: the followups timer posts due items now ($why; followups list shows it). CronDelete this session's [followups tick] job and stop."
     return 3
   fi
-  echo "followups: the timer is not running ($why), so no pass posts due items. Run the skill's Start procedure."
+  echo "followups: the timer is not running ($why), so no pass posts due items. Run: $BIN install-timer, then $BIN claim"
   for f in "$D"/open/*.json; do
     [ -e "$f" ] || continue
     if jq -e '(.check_at | fromdateiso8601) <= now' "$f" >/dev/null 2>&1; then n=$((n + 1)); echo "DUE:"; jq . "$f"; fi
@@ -314,8 +314,9 @@ cmd_add() {
   [ ! -e "$f" ] || die "add: $f exists; edit it, or use another id"
   jq . <<<"$j" > "$f.$$" && mv "$f.$$" "$f"
   echo "added $f: check $(jq -r .check_at "$f"), expires $(jq -r .expires_at "$f")"
-  { timer_state >/dev/null && live_receiver >/dev/null; } \
-    || echo "followups: nothing delivers due items on this machine yet; run the skill's Start procedure"
+  timer_state >/dev/null || echo "followups: the timer that posts due items is not running; run: $BIN install-timer, then $BIN claim"
+  timer_state >/dev/null && ! live_receiver >/dev/null && echo "followups: no live session receives due items; run: $BIN claim"
+  return 0
 }
 
 cmd_list() {
@@ -348,11 +349,11 @@ cmd_hook() {   # silent unless open items exist and the timer is stopped or no s
   items || return 0
   local why
   if ! why=$(timer_state); then
-    echo "followups: $(count) open item(s) on this machine, and the timer that posts them when due is not running ($why). In your first turn, invoke skill followups and run its Start procedure."
+    echo "followups: $(count) open item(s) on this machine, and the timer that posts them when due is not running ($why). In your first turn, run: $BIN install-timer, then $BIN claim"
     return 0
   fi
   why=$(receiver_state) && return 0
-  echo "followups: $(count) open item(s) on this machine, and no live session receives them when due ($why). In your first turn, invoke skill followups and run its Start procedure."
+  echo "followups: $(count) open item(s) on this machine, and no live session receives them when due ($why). In your first turn, run: $BIN claim"
 }
 
 cmd_self_check() {

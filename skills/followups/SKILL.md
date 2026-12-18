@@ -50,7 +50,7 @@ free. Only the check itself needs a model.
 - You just wrote "re-check after <date>" or "until <date>" into a handoff,
   memory, PR comment or ticket. Add an item as well.
 - A session starts with a line that begins `followups:`. That is the
-  SessionStart hook: run Start.
+  SessionStart hook: run the commands it names.
 - A message starting `[followups due]` arrives. Handle each item in it
   (below).
 - A prompt starting `[followups tick]` arrives. That is the `CronCreate` job of
@@ -99,8 +99,8 @@ EOF
   moves to `expired/`, and the next notice names it.
 - Several dates to look at? Add the item for the first one and have its
   check end with `snooze` to the next date.
-- `add` refuses an existing id. It prints a note when nothing delivers due
-  items on this machine: then run Start.
+- `add` refuses an existing id. When nothing delivers due items on this
+  machine, it also prints the command that fixes that.
 
 ### Start (once per machine; the hook asks for it)
 
@@ -162,7 +162,10 @@ over 3,000 characters is cut, and the notice says where the whole text is.
 
 `followups hook` is silent unless open items exist and either no pass has run
 for two intervals plus 10 minutes, or no live session receives due items.
-Then it prints one line that says which, and asks the session to run Start.
+Then it prints one line that says which, with the commands that fix it:
+`install-timer` and `claim`, or `claim` alone. The line names the commands
+rather than this procedure, because the installed copy of this skill can be
+older than the stable copy of the script.
 Merge this into the existing `hooks` object of `~/.claude/settings.json`
 rather than replacing it:
 
