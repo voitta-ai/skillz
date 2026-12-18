@@ -19,7 +19,7 @@ description: |
   through `cmux new-workspace`, and rewriting crossed bindings offline with
   cmux quit.
 author: Claude Code
-version: 1.5.0
+version: 1.5.1
 date: 2026-10-12
 source: https://github.com/voitta-ai/skillz
 source_file: skills/cmux-session-restore-forensics/SKILL.md
@@ -424,5 +424,5 @@ next launch, each session started exactly once.
   transcripts of a session whose pane did not come back.
 - `cmux-session-self-identity` — mapping a restored pane back to the session
   running in it.
-- `claude-session-three-names` — why a tab title and the session's own names
+- `rename-session` — why a tab title and the session's own names
   drift apart.
