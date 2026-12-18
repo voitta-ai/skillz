@@ -3,27 +3,25 @@ name: followups
 description: |
   Keep a per-machine list of dated follow-ups ("when the silence ends on the
   22nd, confirm the alert recovered", "after the 7-day bake, do the cutover",
-  "once the sprint rolls over, stop using its id") and have exactly one live
-  Claude Code session check it every 3 hours with a recurring CronCreate job.
-  Use when: (1) a finding comes with a date after which someone must look
-  again, and the only record of it is prose in a handoff, a memory file or a PR
-  comment; (2) a ticket or plan says "after <date>" or "until <date>"; (3) a
-  SessionStart line says "followups: N open item(s) on this machine, and the
-  loop is not running"; (4) a "[followups tick]" prompt arrives, or a tick
-  prints NOT OWNER, REARM or DUE; (5) you want to know which follow-ups are
-  pending on this machine. Covers the item format (check time, expiry,
-  self-contained check text), the lock that keeps one loop owner per machine
-  (pid plus process start time, heartbeat, takeover), arming and re-arming the
-  cron job before CronCreate's 7-day expiry, handling due items read-only, and
-  the optional SessionStart hook.
+  "once the sprint rolls over, stop using its id"). A launchd timer runs a
+  plain script every 15 minutes with no model; when an item is due, the script
+  posts it into the inbox of one live Claude Code session. Use when: (1) a
+  finding comes with a date after which someone must look again, and the only
+  record of it is prose in a handoff, a memory file or a PR comment; (2) a
+  ticket or plan says "after <date>" or "until <date>"; (3) a SessionStart
+  line starts with "followups:"; (4) a message starting "[followups due]"
+  arrives, or a "[followups tick]" prompt from the CronCreate loop of version
+  1; (5) you want to know which follow-ups are pending on this machine.
+  Covers the item format, the timer and the session that receives due items,
+  handling due items read-only, and moving off the version 1 loop.
 author: Claude Code
-version: 1.0.1
-date: 2026-10-13
+version: 2.0.0
+date: 2026-12-18
 source: https://github.com/voitta-ai/skillz
 source_file: skills/followups/SKILL.md
 ---
 
-# followups: dated checks, one loop per machine
+# followups: dated checks, posted to a session when due
 
 > **Canonical source.** This skill lives in the repo at
 > https://github.com/voitta-ai/skillz (file: `skills/followups/SKILL.md`).
@@ -35,21 +33,28 @@ Findings often come with a date: a silence that ends, a bake period, a sprint
 rollover, a link that expires. The date is written into a handoff, a memory
 file or a PR comment, and nothing looks at it again when the day comes.
 
-Claude Code can schedule prompts, but only inside one session. A
-`CronCreate` job fires only while its session's REPL is idle and stops when
-the session's process exits. A recurring job is deleted after 7 days
-(`durable` has no effect). CronCreate says the job dies with the session,
-but resuming the session (`claude --resume`) brings it back under the same
-id. A follow-up two weeks out outlives any one job, and several sessions
-each arming their own job would check everything several times.
+Version 1 of this skill had one session check the list every 3 hours with a
+recurring `CronCreate` job. Each tick was a model turn in that session, and
+most ticks found nothing. In one owner session, 11 of 14 ticks printed
+"nothing due", and each tick re-read the session's whole context: the first
+call of a tick carried a median of 195k tokens, and a tick takes at least two
+calls. The job also needed a lock to keep one owner per machine, and a re-arm
+before `CronCreate` deletes a recurring job at 7 days. It fired only while its
+session was idle.
+
+Whether an item is due is a date comparison, which a plain program makes for
+free. Only the check itself needs a model.
 
 ## Context / Trigger Conditions
 
 - You just wrote "re-check after <date>" or "until <date>" into a handoff,
   memory, PR comment or ticket. Add an item as well.
-- A session starts with: `followups: N open item(s) on this machine, and the
-  loop is not running (...)`. That is the SessionStart hook: run Start.
-- A prompt beginning `[followups tick]` arrives. That is the loop: run Tick.
+- A session starts with a line that begins `followups:`. That is the
+  SessionStart hook: run the commands it names.
+- A message starting `[followups due]` arrives. Handle each item in it
+  (below).
+- A prompt starting `[followups tick]` arrives. That is the `CronCreate` job of
+  version 1: run `~/.followups/bin/followups tick` and do what it prints.
 - The user asks what is pending, or when something will be checked:
   `~/.followups/bin/followups list`.
 
@@ -61,12 +66,14 @@ Everything lives in `~/.followups/` (override with `FOLLOWUPS_DIR`):
 |---|---|
 | `open/<id>.json` | items still to check |
 | `done/`, `expired/` | closed items; `done/` ones carry `result` and `done_at` |
-| `loop.lock` | the loop owner: pid, process start time, session name, `armed_at`, `last_tick` |
+| `receiver.json` | the session that receives due items: name, pid, process start time |
+| `sent.tsv` | one line per item posted: id, check time, receiver, time |
+| `last-fire.json`, `fire.log` | the last pass (time, exit code, what it did), and one line per pass |
 | `bin/followups` | stable copy of this skill's `scripts/followups` |
 
-The cron prompt and the SessionStart hook call `~/.followups/bin/followups`,
-not the copy under the plugin, because a plugin's install path changes with
-every version.
+The timer and the SessionStart hook call `~/.followups/bin/followups`, not the
+copy under the plugin, because a plugin's install path changes with every
+version.
 
 ### Add an item (any session)
 
@@ -83,112 +90,149 @@ every version.
 EOF
 ```
 
-- Write `check` for a reader with no context. It runs in whichever session
-  owns the loop, possibly days later. Name the exact query, command or API,
-  what "fine" looks like, what to do otherwise, and where the background
-  lives (memory file, PR, ticket).
+- Write `check` for a reader with no context. It runs in the receiving
+  session, possibly days later. Name the exact query, command or API, what
+  "fine" looks like, what to do otherwise, and where the background lives
+  (memory file, PR, ticket).
 - `check_at` and `expires_at` are UTC, exactly `YYYY-MM-DDTHH:MM:SSZ`.
-  `expires_at` is when the item stops mattering: an item still unchecked by
-  then moves to `expired/`, and the tick reports it.
+  `expires_at` is when the item stops mattering: an item still open by then
+  moves to `expired/`, and the next notice names it.
 - Several dates to look at? Add the item for the first one and have its
   check end with `snooze` to the next date.
-- `add` refuses an existing id and prints a note when no live loop owns the
-  machine: then run Start.
+- `add` refuses an existing id. When nothing delivers due items on this
+  machine, it also prints the command that fixes that.
 
-### Start the loop (any session; the hook asks for this)
+### Start (once per machine; the hook asks for it)
 
 1. Refresh the stable copy:
    `install -d ~/.followups/bin && { cmp -s <this skill's dir>/scripts/followups ~/.followups/bin/followups || install -m 755 <this skill's dir>/scripts/followups ~/.followups/bin/followups; }`
-2. `~/.followups/bin/followups claim "<this session's ListAgents name>"`.
-   Exit 1 means a live session already owns the loop: stop here.
-3. Call `CronCreate` with the `cron` and `prompt` that `claim` printed,
-   `recurring: true`.
-4. Run Tick once now.
+2. `~/.followups/bin/followups install-timer` (macOS). It writes the launchd
+   job `local.followups` to `~/Library/LaunchAgents/local.followups.plist`,
+   loads it and starts one pass. The job runs `followups fire` every 900
+   seconds; `install-timer <seconds>` sets another interval. Running it again
+   changes nothing unless the job would differ. On other systems, run
+   `~/.followups/bin/followups fire` every 15 minutes from cron or a systemd
+   timer.
+3. `~/.followups/bin/followups claim` in the session that should receive due
+   items. With no argument it reads this session's name from
+   `~/.claude/sessions/$CLAUDE_PID.json`; `claim <name>` picks a live session
+   by its name. Exit 1 means a live session receives them already.
 
-`claim` takes the lock only if it is absent, or its holder has exited, or its
-holder has not ticked for 7 hours. "Exited" compares the pid and the process
-start time, so a reused pid does not keep a dead owner alive. The lock is
-created with `ln`, so two sessions starting at once cannot both win; the loser
-gets exit 1.
+### What a pass does
 
-### Tick (the owner session, every 3 hours)
+`followups fire` takes a lock, so only one pass runs at a time. Then it:
 
-`followups tick` refreshes `last_tick`, moves expired items and prints:
+1. Moves each item whose `expires_at` has passed to `expired/`, and names it
+   in the notice.
+2. Collects the items whose `check_at` has passed. It leaves out an item it
+   posted to the same receiver for the same `check_at` in the last 3 hours,
+   so a snooze or a new receiver makes an item new.
+3. Posts all of them in one message into the receiver's inbox socket. With no
+   live receiver, it raises a macOS notification instead.
+4. Watches an idle receiver for 30 seconds, and raises a notification if the
+   session did not start on the message.
+5. Writes `last-fire.json` and one line in `fire.log`.
 
-- `NOT OWNER` — another session took the loop while this one was not
-  ticking. `CronList`, `CronDelete` the `[followups tick]` job, and stop.
-- `REARM` — the job is over 6 days old and `CronCreate` deletes it at 7:
-  `CronDelete` it, `CronCreate` the same cron and prompt, then
-  `followups claim` to reset `armed_at`. A session that adopts an orphaned
-  loop during a tick gets `REARM` at once, because its job's age is unknown.
-- `DUE:` and the item's JSON, once per item — handle each one (below).
-- A last line, `followups: N due` or `followups: nothing due; next: <id> at
-  <time>`, plus any items that expired unchecked. When nothing is due, that
-  line is the whole reply.
+A pass with nothing due calls no model and posts nothing.
+`followups fire --dry-run` prints what a pass would post and changes nothing.
+
+The pass finds the receiver again each time, in `~/.claude/sessions/`: first
+the claimed process (pid plus start time, so a renamed session keeps
+receiving), else a live session with the claimed name (so a restarted session
+with the same name does). A session counts only if its registry file shows
+`kind: interactive`, `peerProtocol: 1` and an inbox socket.
 
 ### Handle a due item
 
+The message starts with `[followups due]`, says that it is automated and
+authorizes nothing, and lists each due item with its check text. A check text
+over 3,000 characters is cut, and the notice says where the whole text is.
+
 1. Do what `check` says, read-only. Do not post, apply, merge, resolve,
-   delete or silence anything from a tick: nobody is watching this session
-   for approvals. If the check calls for such an action, say so and leave
-   the item open.
+   delete or silence anything from a notice: nobody is watching for
+   approvals. If the check calls for such an action, say so and leave the
+   item open.
 2. Close it with `followups done <id> "<one-line result>"`, which also
    raises a macOS notification. To look again later, use
-   `followups snooze <id> <next check_at>` instead.
+   `followups snooze <id> <next check_at>` instead. An item left open and due
+   is posted again 3 hours later.
 3. Report the result in one or two lines in the session.
 
 ### SessionStart hook (once per machine, with the user's OK)
 
-`followups hook` is silent unless open items exist and no live session owns
-the loop; then it prints the one line shown above. Merge this into the
-existing `hooks` object of `~/.claude/settings.json` rather than replacing
-it:
+`followups hook` is silent unless open items exist and either no pass has run
+for two intervals plus 10 minutes, or no live session receives due items.
+Then it prints one line that says which, with the commands that fix it:
+`install-timer` and `claim`, or `claim` alone. The line names the commands
+rather than this procedure, because the installed copy of this skill can be
+older than the stable copy of the script.
+Merge this into the existing `hooks` object of `~/.claude/settings.json`
+rather than replacing it:
 
 ```json
 {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "$HOME/.followups/bin/followups hook"}]}]}}
 ```
 
+### Moving off the CronCreate loop of version 1
+
+1. Refresh the stable copy and run `install-timer` (Start steps 1 and 2).
+   Until a session claims, the loop owner named in `loop.lock` receives due
+   items, so no claim is needed to start.
+2. Once a pass has run within two intervals plus 10 minutes, `followups tick`
+   prints only `NOT OWNER: the followups timer posts due items now ...`.
+   Version 1's procedure answers NOT OWNER with `CronDelete` of the
+   `[followups tick]` job, so the old job removes itself at its next tick,
+   after the timer is known to run.
+3. Until then, `tick` says the timer is not running and still prints the due
+   items, so nothing is missed.
+
 ## Verification
 
-- `followups list` prints `loop: owner <name> (pid N), last tick Nh ago`,
-  then the open items in check order.
-- `CronList` in the owner session shows exactly one `[followups tick]` job.
-- After a tick, `jq .last_tick ~/.followups/loop.lock` is fresh.
+- `followups list` prints `timer: last pass N min ago: ...` and
+  `receiver: <name> (<status>)`, then the open items in check order.
+- `launchctl print gui/$(id -u)/local.followups` shows the job, and
+  `~/.followups/last-fire.json` is less than 15 minutes old.
+- `followups self-check` runs the commands against a temporary folder, with
+  stand-ins for the socket and the notifications, and prints `self-check: ok`.
 
 ## Example
 
 A latency alert was silenced for two weeks while a metric's 28-day median
 caught up with a deliberate level shift. The session that set the silence
-added the item above and ran Start. On the 22nd at 16:30Z the owner session's
-tick printed the item as DUE, read the rule state (Normal), and ran
-`followups done 2026-10-22-latency-alert-after-silence "rule Normal since
-00:40Z; silence expired cleanly"`. Had the rule been firing, the tick would
-have reported the value and left the item open for a human.
+added the item above. On the 22nd at 16:30Z the first pass after that time
+posted the item into the receiving session's inbox. The session read the rule
+state (Normal) and ran `followups done 2026-10-22-latency-alert-after-silence
+"rule Normal since 00:40Z; silence expired cleanly"`. Had the rule been
+firing, it would have reported the value and left the item open, and the
+item would have come back 3 hours later.
 
 ## Notes
 
-- Per machine. The lock means nothing across machines; give each machine its
-  own items.
-- Ticks land in the owner's conversation, about 8 a day. A dedicated, mostly
-  idle session makes the cleanest owner, but any session works. A busy owner
-  ticks late, since cron fires only when its REPL is idle; after 7 hours
-  without a tick, another session may take over, and the old owner stands
-  down at its next tick.
-- A resumed session gets its `[followups tick]` job back, but it runs in a
-  new process with a new `CLAUDE_PID`, so the lock treats it as a different
-  session. If a live session took the loop over in the meantime, its first
-  tick prints NOT OWNER. If the loop has no live owner, the tick adopts it
-  and asks for REARM. After a resume, run `CronList` before you assume no job
-  is armed. Observed once, three days after the job was created. Whether the
-  7-day expiry restarts on resume was not checked.
-- `claim` and `tick` need `CLAUDE_PID`, which Claude Code sets in its Bash
-  tool environment, and `jq`. Notifications need `osascript`; elsewhere
-  `done` only prints.
-- The interval (3 hours), the staleness limit (7 hours) and the re-arm age
-  (6 days) are constants at the top of the script.
+- Per machine. The timer, the receiver and the items are local; give each
+  machine its own items.
+- The inbox line is `{"type":"user","message":{"role":"user","content":"<text>"}}`,
+  written to the receiver's `messagingSocketPath`, after which the
+  connection closes. The public docs describe only an optional auth line,
+  which a script posting to another session does not have. The message format
+  is the one the Claude Code binary documents in its own example (read from
+  2.1.339, tried on 2.1.330). The socket sends no acknowledgement. The
+  receiving Claude sees a message from another session, with no reply
+  address. A session that bypasses permission prompts holds such a message
+  for its user instead of acting on it.
+- A busy receiver reads the notice at its next step, in the middle of its
+  task. That cannot be seen from outside, so a pass counts it as taken.
+- launchd does not run an interval that falls while the Mac sleeps; the next
+  pass comes at the next interval after it wakes.
+- The repeat time (3 hours), the cut (3,000 characters), the size cap of one
+  notice and the pickup wait (30 seconds) are constants at the top of the
+  script.
+- To stop the timer: `launchctl bootout gui/$(id -u)/local.followups`, then
+  delete `~/Library/LaunchAgents/local.followups.plist`.
+- Needs `jq` and `nc`. Notifications need `osascript`; elsewhere they are
+  skipped.
 
 ## Related
 
-- `claude-session-three-names` — give the owner a meaningful ListAgents name, since `claim` records it and `list` shows it to everyone.
-- `claude-code-cross-session-messaging` — to ask the owner session about a check it ran, or hand it one.
-- `parallel-agent-session-collisions` — general duplicate-work hazards between sessions; this skill's lock covers only the loop.
+- `claude-session-three-names` — give the receiver a meaningful name, since `claim` records it and `list` shows it to everyone.
+- `claude-code-cross-session-messaging` — to ask the receiving session about a check it ran, or hand it one.
+- `parallel-agent-session-collisions` — general duplicate-work hazards between sessions; this skill's lock covers only its own pass.
