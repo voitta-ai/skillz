@@ -719,7 +719,7 @@
     {
       "name": "followups",
       "source": "./plugins/followups/",
-      "description": "Keep dated follow-ups on this machine (\"when the silence ends, confirm the alert recovered\") and have exactly one live Claude Code session check them every 3 hours with a recurring CronCreate job. Ships scripts/followups: items with a check time, an expiry and self-contained check text; a single-owner lock (pid plus process start time, heartbeat, takeover); re-arming before CronCreate's 7-day expiry; read-only handling of due items; and an optional SessionStart hook."
+      "description": "Keep dated follow-ups on this machine (\"when the silence ends, confirm the alert recovered\"). A launchd timer runs scripts/followups every 15 minutes with no model, and posts each item into one live Claude Code session's inbox when it is due. Ships the item format, claiming the receiving session, read-only handling of due items, an optional SessionStart hook, a self-check, and the move off the CronCreate loop of version 1."
     },
     {
       "name": "zone-topology-spread-cannot-move-packed-pods",

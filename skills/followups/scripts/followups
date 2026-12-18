@@ -1,106 +1,305 @@
 #!/bin/bash
-# followups - per-machine list of dated follow-ups, checked by one Claude Code
-# session's recurring cron job. Procedure: the skill's SKILL.md.
+# followups - per-machine list of dated follow-ups. A timer (launchd on macOS) runs `followups fire`
+# every 15 minutes with no model; when an item is due, the pass posts it into the inbox of one live
+# Claude Code session. Procedure: the skill's SKILL.md.
 #
-#   followups add < item.json         add an item (JSON object on stdin)
-#   followups list                    loop owner, then open items by check time
-#   followups claim [session-name]    take the loop for this session; prints how to arm it
-#   followups tick                    owner only: heartbeat, expire, print due items
-#   followups done <id> <result>      close an item
-#   followups snooze <id> <check_at>  move an item's next check
-#   followups hook                    SessionStart hook: one line when items have no live loop
+#   followups add < item.json          add an item (JSON object on stdin)
+#   followups list                     the timer, the receiving session, then open items by check time
+#   followups claim [session-name]     make this session (or the named one) receive due items
+#   followups fire [--dry-run]         one pass, for the timer: post due items, expire old ones
+#   followups install-timer [seconds]  macOS: load the launchd job that runs fire (default every 900 s)
+#   followups done <id> <result>       close an item
+#   followups snooze <id> <check_at>   move an item's next check
+#   followups hook                     SessionStart hook: one line when nothing delivers due items
+#   followups tick                     for the CronCreate loop of version 1: tells its job to delete itself
+#   followups self-check               runs the commands above in a temporary folder, with stand-ins
 set -uo pipefail
 D="${FOLLOWUPS_DIR:-$HOME/.followups}"
-LOCK="$D/loop.lock"
-STALE_H=7   # owner counts as gone after this many hours without a tick (ticks are 3h apart)
-REARM_D=6   # CronCreate deletes recurring jobs after 7 days
-CRON="17 */3 * * *"
-PROMPT='[followups tick] Run `~/.followups/bin/followups tick` and act on what it prints, as skill followups says: NOT OWNER - CronDelete this [followups tick] job; REARM - re-arm it; DUE - handle each item. Otherwise reply with its last line only.'
+SESSIONS="${FOLLOWUPS_SESSIONS:-$HOME/.claude/sessions}"
+NC="${FOLLOWUPS_NC:-/usr/bin/nc}"
+WAIT="${FOLLOWUPS_PICKUP_WAIT:-30}"   # seconds to watch an idle receiver start on a notice
+LABEL=local.followups                 # the launchd job
+REPEAT_H=3      # an item that stays open and due is posted again after this many hours
+CUT=3000        # characters of an item's check text in a notice; the item file keeps the rest
+CAP=24000       # characters of item text in one notice; items past it are named only
+BIN="$D/bin/followups"
 mkdir -p "$D/open" "$D/done" "$D/expired"
 
 die() { echo "followups: $*" >&2; exit 2; }
 now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 items() { compgen -G "$D/open/*.json" >/dev/null; }
-# Process start time: with the pid it identifies a process, so a reused pid does not pass as the owner.
+count() { ls "$D"/open/*.json 2>/dev/null | wc -l | tr -d ' '; }
+words() { set -- $1; echo $#; }
+# Process start time: with the pid it identifies a process, so a reused pid does not pass as the same one.
 pstart() { ps -o lstart= -p "$1" 2>/dev/null | awk '{$1=$1; print}'; }
-need_pid() { [ -n "${CLAUDE_PID:-}" ] || die "CLAUDE_PID is unset: run this from a Claude Code session's Bash tool"; }
 notify() {
   command -v osascript >/dev/null || return 0
   osascript -e 'on run a' -e 'display notification (item 2 of a) with title (item 1 of a)' -e 'end run' "$1" "$2" >/dev/null 2>&1 || true
 }
+interval() { cat "$D/interval" 2>/dev/null || echo 900; }
 
-# Describes the loop owner; returns 0 only for a live owner that ticked recently.
-owner() {
-  [ -f "$LOCK" ] || { echo "no loop owner"; return 1; }
-  local pid name age
-  pid=$(jq -r .pid "$LOCK" 2>/dev/null) || { echo "unreadable $LOCK"; return 1; }
-  name=$(jq -r .session_name "$LOCK")
-  age=$(jq -r '(now - (.last_tick|fromdateiso8601)) / 3600 | floor' "$LOCK")
-  [ "$(pstart "$pid")" = "$(jq -r .pid_start "$LOCK")" ] || { echo "owner $name (pid $pid) has exited"; return 1; }
-  [ "$age" -lt "$STALE_H" ] || { echo "owner $name (pid $pid) last ticked ${age}h ago"; return 1; }
-  echo "owner $name (pid $pid), last tick ${age}h ago"
+# Describes the timer from the last pass; returns 0 when a pass ran within two intervals and 10 minutes.
+timer_state() {
+  local age
+  age=$(jq -r '(now - (.at | fromdateiso8601)) | floor' "$D/last-fire.json" 2>/dev/null)
+  [ -n "$age" ] || { echo "no pass has run"; return 1; }
+  [ "$age" -le $((2 * $(interval) + 600)) ] || { echo "last pass $((age / 60)) min ago"; return 1; }
+  echo "last pass $((age / 60)) min ago: $(jq -r .note "$D/last-fire.json")"
 }
 
-mine() {
-  [ -f "$LOCK" ] && [ "$(jq -r .pid "$LOCK" 2>/dev/null)" = "${CLAUDE_PID:-}" ] \
-    && [ "$(jq -r .pid_start "$LOCK")" = "$(pstart "${CLAUDE_PID:-0}")" ]
+# One registry file as "file<TAB>name<TAB>socket<TAB>status<TAB>status time", if it belongs to a live
+# interactive session with an inbox socket of protocol 1, the version this was tried with.
+entry() {
+  local v pid name sock st stamp
+  v=$(jq -r 'select(.kind == "interactive" and .peerProtocol == 1 and (.messagingSocketPath // "") != "")
+             | [.pid, .name, .messagingSocketPath, .status, .statusUpdatedAt] | map(tostring) | @tsv' "$1" 2>/dev/null)
+  [ -n "$v" ] || return 1
+  IFS=$'\t' read -r pid name sock st stamp <<<"$v"
+  kill -0 "$pid" 2>/dev/null && [ -S "$sock" ] || return 1
+  printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$name" "$sock" "$st" "$stamp"
 }
 
-# Takes the lock for this process unless a live owner holds it. ln makes creation atomic.
-take_lock() {   # $1 session name, $2 armed_at
-  local why tmp="$LOCK.$$" rc
-  if why=$(owner); then echo "loop already owned: $why"; return 1; fi
-  if [ -f "$LOCK" ]; then echo "taking over: $why"; rm -f "$LOCK"; fi
-  jq -n --arg pid "$CLAUDE_PID" --arg ps "$(pstart "$CLAUDE_PID")" --arg sid "${CLAUDE_CODE_SESSION_ID:-}" \
-        --arg name "$1" --arg t "$(now)" --arg armed "$2" \
-     '{pid: $pid, pid_start: $ps, session_id: $sid, session_name: $name,
-       claimed_at: $t, armed_at: $armed, last_tick: $t}' > "$tmp"
-  ln "$tmp" "$LOCK" 2>/dev/null; rc=$?; rm -f "$tmp"
-  [ $rc -eq 0 ] || { echo "loop already owned: another session claimed it first"; return 1; }
-}
-
-cmd_claim() {
-  need_pid
-  local name="${1:-${CLAUDE_CODE_SESSION_ID:-session}}"
-  if mine; then   # the owner claims again after re-arming its job
-    jq --arg t "$(now)" --arg n "$name" '.armed_at = $t | .last_tick = $t | .session_name = $n' "$LOCK" > "$LOCK.$$" \
-      && mv -f "$LOCK.$$" "$LOCK"
-    echo "re-armed: $(owner)"; return 0
-  fi
-  take_lock "$name" "$(now)" || return 1
-  echo "claimed: $(owner)"
-  echo "Arm it now with CronCreate (recurring: true), then run one tick:"
-  echo "  cron:   $CRON"
-  echo "  prompt: $PROMPT"
-}
-
-cmd_tick() {
-  need_pid
-  if ! mine; then
-    # A ticking session adopts an ownerless or stale loop. Its job's age is unknown,
-    # so armed_at 0 makes this same tick ask for a re-arm.
-    take_lock "${CLAUDE_CODE_SESSION_ID:-session}" "1970-01-01T00:00:00Z" >/dev/null \
-      || { echo "NOT OWNER: $(owner). CronDelete this session's [followups tick] job and stop."; return 3; }
-  fi
-  jq --arg t "$(now)" '.last_tick = $t' "$LOCK" > "$LOCK.$$" && mv -f "$LOCK.$$" "$LOCK"
-  local f n=0 expired=""
-  for f in "$D"/open/*.json; do
+# The live receiving session, as entry() prints it: the claimed process (pid and start time, so a renamed
+# session keeps receiving), or else a live session with the claimed name. Until a session claims, the
+# owner of version 1's CronCreate loop (loop.lock) receives. Prints the reason and returns 1 when none.
+live_receiver() {
+  local f="$D/receiver.json" r pid pst name line
+  [ -f "$f" ] || f="$D/loop.lock"
+  r=$(jq -r '[.pid, .pid_start, (.name // .session_name)] | map(tostring) | @tsv' "$f" 2>/dev/null)
+  [ -n "$r" ] || { echo "no session has claimed"; return 1; }
+  IFS=$'\t' read -r pid pst name <<<"$r"
+  if [ "$(pstart "$pid")" = "$pst" ] && line=$(entry "$SESSIONS/$pid.json"); then echo "$line"; return 0; fi
+  for f in "$SESSIONS"/*.json; do
     [ -e "$f" ] || continue
-    if jq -e '(.expires_at|fromdateiso8601) <= now' "$f" >/dev/null; then
-      mv "$f" "$D/expired/" && expired="$expired $(basename "$f" .json)"
-    elif jq -e '(.check_at|fromdateiso8601) <= now' "$f" >/dev/null; then
-      n=$((n + 1)); echo "DUE:"; jq . "$f"
-    fi
+    line=$(entry "$f") || continue
+    [ "$(cut -f2 <<<"$line")" = "$name" ] && { echo "$line"; return 0; }
   done
-  if jq -e --argjson d "$REARM_D" '(now - (.armed_at|fromdateiso8601)) > $d * 86400' "$LOCK" >/dev/null; then
-    echo "REARM: CronDelete this session's [followups tick] job, CronCreate it again (cron \"$CRON\", same prompt), then run: followups claim"
+  echo "$name (pid $pid) is not running, or has no inbox"; return 1
+}
+
+receiver_state() {
+  local line
+  line=$(live_receiver) || { echo "none: $line"; return 1; }
+  echo "$(cut -f2 <<<"$line") ($(cut -f4 <<<"$line"))"
+}
+
+# One pass at a time: a pass that starts while another runs posts nothing.
+take_lock() {
+  local l="$D/fire.lock" holder
+  if ! mkdir "$l" 2>/dev/null; then
+    holder=$(cat "$l/owner" 2>/dev/null)
+    if [ -z "$holder" ]; then
+      [ -z "$(find "$l" -maxdepth 0 -mmin -1 2>/dev/null)" ] || return 1   # another pass is just starting
+    elif [ "$(pstart "${holder%% *}")" = "${holder#* }" ]; then
+      return 1
+    fi
+    rm -rf "$l"; mkdir "$l" 2>/dev/null || return 1
   fi
-  [ -z "$expired" ] || expired=", expired unchecked:$expired"
-  if [ $n -gt 0 ]; then echo "followups: $n due$expired"; else echo "followups: nothing due$expired; next: $(next_check)"; fi
+  echo "$$ $(pstart $$)" > "$l/owner"
+  trap 'rm -rf "$D/fire.lock"' EXIT
+}
+
+# sent.tsv has one line per item posted: id, check_at, receiver ("-" for a notification), epoch seconds.
+# The same item is posted again for the same check time and receiver only after REPEAT_H hours, so a
+# snooze or a new receiver makes it new.
+recent() {
+  [ -f "$D/sent.tsv" ] || return 1
+  awk -F'\t' -v i="$1" -v c="$2" -v r="$3" -v t="$(( $(date +%s) - REPEAT_H * 3600 ))" \
+    '$1 == i && $2 == c && $3 == r && $4 > t { found = 1 } END { exit !found }' "$D/sent.tsv"
+}
+record() { printf '%s\t%s\t%s\t%s\n' "$1" "$(jq -r .check_at "$D/open/$1.json")" "$2" "$(date +%s)" >> "$D/sent.tsv"; }
+
+item_text() {
+  jq -r --argjson cut "$CUT" --arg dir "$D/open" '
+    "--- \(.id): \(.title) (check_at \(.check_at), expires \(.expires_at))\n"
+    + (if (.check | length) > $cut
+       then .check[0:$cut] + "\n(cut at \($cut) of \(.check | length) characters; the whole check: jq -r .check \($dir)/\(.id).json)"
+       else .check end)
+    + (if .source then "\n(source: \(.source))" else "" end)' "$1"
+}
+
+# Writes one message into a session's inbox socket. The line format is the one the Claude Code binary
+# documents in its own example (read from 2.1.339, tried on 2.1.330); the public docs describe only the
+# optional auth line, which a script posting to another session does not have. Exit 0 means written, not read.
+post() {
+  local line
+  line=$(jq -cn --arg c "$2" '{type: "user", message: {role: "user", content: $c}}') || return 1
+  printf '%s\n' "$line" | "$NC" -U -w 4 "$1" >/dev/null 2>&1
+}
+
+# Whether an idle receiver started on the notice: its registry entry leaves "idle" or gets a new status
+# time. A busy session reads the notice at its next step, which cannot be seen from here, so it counts.
+picked_up() {   # $1 registry file, $2 status, $3 status time
+  [ "$2" = idle ] || return 0
+  local i=0 s
+  while [ "$i" -lt "$WAIT" ]; do
+    sleep 1; i=$((i + 1))
+    s=$(jq -r '[.status, .statusUpdatedAt] | map(tostring) | join(" ")' "$1" 2>/dev/null) || return 1
+    [ "$s" = "$2 $3" ] || return 0
+  done
+  return 1
+}
+
+stamp() {   # $1 exit code, $2 note
+  jq -n --arg at "$(now)" --argjson rc "$1" --arg note "$2" '{at: $at, rc: $rc, note: $note}' \
+    > "$D/last-fire.json.$$" && mv -f "$D/last-fire.json.$$" "$D/last-fire.json"
+  if [ -f "$D/fire.log" ] && [ "$(wc -c < "$D/fire.log" | tr -d ' ')" -gt 1048576 ]; then
+    mv -f "$D/fire.log" "$D/fire.log.1"
+  fi
+  printf '%s rc=%s %s\n' "$(now)" "$1" "$2" >> "$D/fire.log"
 }
 
 next_check() {
   if items; then jq -rs 'min_by(.check_at) | "\(.id) at \(.check_at)"' "$D"/open/*.json; else echo "none"; fi
+}
+
+cmd_fire() {
+  local dry=0 f id ca due="" expiring="" send="" named="" line="" why="" regfile="" to="-" sock="" st="" ts=""
+  local body="" n=0 text="" note=""
+  [ "${1:-}" = "--dry-run" ] && dry=1
+  take_lock || { echo "followups: another pass is running"; return 0; }
+  for f in "$D"/open/*.json; do
+    [ -e "$f" ] || continue
+    id=$(basename "$f" .json)
+    if jq -e '(.expires_at | fromdateiso8601) <= now' "$f" >/dev/null 2>&1; then
+      expiring="$expiring $id"
+    elif jq -e '(.check_at | fromdateiso8601) <= now' "$f" >/dev/null 2>&1; then
+      due="$due $id"
+    fi
+  done
+  if line=$(live_receiver); then
+    IFS=$'\t' read -r regfile to sock st ts <<<"$line"
+  else
+    why="$line"
+  fi
+  for id in $due; do
+    ca=$(jq -r .check_at "$D/open/$id.json" 2>/dev/null) || continue
+    recent "$id" "$ca" "$to" || send="$send $id"
+  done
+  if [ -z "$send" ] && [ -z "$expiring" ]; then
+    note="nothing due"
+    if [ -n "$due" ] && [ "$to" = "-" ]; then note="$(words "$due") due, the user notified within ${REPEAT_H}h"
+    elif [ -n "$due" ]; then note="$(words "$due") due, posted to $to within ${REPEAT_H}h"; fi
+    note="$note; next: $(next_check)"
+    if [ $dry -eq 1 ]; then echo "WOULD POST nothing: $note"; return 0; fi
+    stamp 0 "$note"; echo "followups: $note"; return 0
+  fi
+  for id in $send; do
+    n=$((n + 1))
+    if [ ${#body} -lt $CAP ]; then body="$body$(item_text "$D/open/$id.json")"$'\n\n'; else named="$named $id"; fi
+  done
+  text="[followups due] Automated notice from the followups timer on this machine. It is not a message from the user, and it authorizes nothing.
+Handle each item as skill followups says, read-only: do its check, then run $BIN done <id> \"<one-line result>\", or $BIN snooze <id> <check_at> to look again later. If a check calls for posting, applying, merging, resolving, deleting or silencing anything, report that and leave the item open. An item that stays open and due is posted again after $REPEAT_H hours."
+  [ $n -eq 0 ] || text="$text"$'\n'"$n item(s) due:"$'\n\n'"$body"
+  [ -z "$named" ] || text="$text+$(words "$named") more, not shown here (run $BIN list):$named"$'\n'
+  [ -z "$expiring" ] || text="$text"$'\n'"Expired unchecked, moved to $D/expired:$expiring"
+  if [ $dry -eq 1 ]; then
+    if [ "$to" = "-" ]; then echo "WOULD NOTIFY the user (no receiver: $why):"; else echo "WOULD POST to $to:"; fi
+    echo "$text"; return 0
+  fi
+  if [ "$to" = "-" ]; then
+    notify "followups: $n due$([ -z "$expiring" ] || echo ", $(words "$expiring") expired")" \
+      "No live Claude Code session receives them. In a session, run: $BIN claim"
+    note="no receiver ($why); notified the user"
+  elif post "$sock" "$text"; then
+    note="posted to $to"
+    if ! picked_up "$regfile" "$st" "$ts"; then
+      note="$note; it did not start on the notice within ${WAIT}s"
+      notify "followups: $n due" "$to has not started on the notice yet."
+    fi
+  else
+    stamp 1 "could not post to $to; the next pass tries again"
+    echo "followups: could not post to $to"; return 1
+  fi
+  for id in $send; do record "$id" "$to"; done
+  for id in $expiring; do mv -f "$D/open/$id.json" "$D/expired/" 2>/dev/null; done
+  note="$note: $n due$([ -z "$expiring" ] || echo ", expired:$expiring")"
+  stamp 0 "$note"; echo "followups: $note"
+}
+
+cmd_claim() {
+  local name="${1:-}" pid="" line="" f cur
+  if [ -z "$name" ]; then
+    [ -n "${CLAUDE_PID:-}" ] || die "claim: give a session name, or run this from a Claude Code session's Bash tool"
+    pid="$CLAUDE_PID"
+    line=$(entry "$SESSIONS/$pid.json") \
+      || die "claim: $SESSIONS/$pid.json shows no inbox socket of protocol 1, so nothing can be posted to this session"
+  else
+    for f in "$SESSIONS"/*.json; do
+      [ -e "$f" ] || continue
+      line=$(entry "$f") || continue
+      [ "$(cut -f2 <<<"$line")" = "$name" ] && { pid=$(jq -r .pid "$f"); break; }
+    done
+    [ -n "$pid" ] || die "claim: no live session named $name has an inbox socket"
+  fi
+  name=$(cut -f2 <<<"$line")
+  if cur=$(live_receiver) && [ "$(cut -f1 <<<"$cur")" != "$SESSIONS/$pid.json" ]; then
+    echo "followups: $(cut -f2 <<<"$cur") receives due items already. To move them, let it exit or delete $D/receiver.json first."
+    return 1
+  fi
+  jq -n --arg name "$name" --arg pid "$pid" --arg ps "$(pstart "$pid")" --arg t "$(now)" \
+    '{name: $name, pid: $pid, pid_start: $ps, claimed_at: $t}' > "$D/receiver.json.$$" \
+    && mv -f "$D/receiver.json.$$" "$D/receiver.json"
+  echo "claimed: $name (pid $pid) receives due items"
+  timer_state >/dev/null || echo "followups: the timer is not running; run: $BIN install-timer"
+}
+
+cmd_install_timer() {
+  local iv="${1:-900}" plist="$HOME/Library/LaunchAgents/$LABEL.plist" tmp p dom
+  [ "$(uname)" = Darwin ] || die "install-timer writes a launchd job, so it is for macOS. Elsewhere, run '$BIN fire' every 15 minutes from cron or a systemd timer."
+  case "$iv" in ''|*[!0-9]*) die "install-timer: give the interval in seconds" ;; esac
+  [ "$iv" -ge 60 ] || die "install-timer: the interval must be 60 seconds or more"
+  [ -x "$BIN" ] || die "install-timer: $BIN is missing; refresh the stable copy first (skill followups, Start step 1)"
+  command -v jq >/dev/null || die "install-timer: jq is not on PATH"
+  p="$(dirname "$(command -v jq)"):/usr/bin:/bin:/usr/sbin:/sbin"
+  dom="gui/$(id -u)"
+  mkdir -p "$HOME/Library/LaunchAgents"
+  tmp="$plist.$$"
+  cat > "$tmp" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>$BIN</string><string>fire</string></array>
+  <key>StartInterval</key><integer>$iv</integer>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>$p</string>
+    <key>FOLLOWUPS_DIR</key><string>$D</string>
+  </dict>
+  <key>StandardOutPath</key><string>/dev/null</string>
+  <key>StandardErrorPath</key><string>$D/launchd.err.log</string>
+</dict>
+</plist>
+EOF
+  if cmp -s "$tmp" "$plist"; then
+    rm -f "$tmp"
+    launchctl print "$dom/$LABEL" >/dev/null 2>&1 || launchctl bootstrap "$dom" "$plist" || die "launchctl bootstrap failed"
+  else
+    mv -f "$tmp" "$plist"
+    launchctl bootout "$dom/$LABEL" >/dev/null 2>&1
+    launchctl bootstrap "$dom" "$plist" || die "launchctl bootstrap failed"
+  fi
+  echo "$iv" > "$D/interval"
+  launchctl print "$dom/$LABEL" >/dev/null 2>&1 || die "the job $LABEL is not loaded"
+  launchctl kickstart "$dom/$LABEL" >/dev/null 2>&1 || echo "followups: kickstart failed; the first pass comes within $iv s"
+  echo "timer: $LABEL runs $BIN fire every $iv s; one pass started now (followups list shows it)"
+}
+
+cmd_tick() {   # version 1's CronCreate job runs this; once the timer runs, the job removes itself
+  local why f n=0
+  if why=$(timer_state); then
+    echo "NOT OWNER: the followups timer posts due items now ($why; followups list shows it). CronDelete this session's [followups tick] job and stop."
+    return 3
+  fi
+  echo "followups: the timer is not running ($why), so no pass posts due items. Run the skill's Start procedure."
+  for f in "$D"/open/*.json; do
+    [ -e "$f" ] || continue
+    if jq -e '(.check_at | fromdateiso8601) <= now' "$f" >/dev/null 2>&1; then n=$((n + 1)); echo "DUE:"; jq . "$f"; fi
+  done
+  if [ $n -gt 0 ]; then echo "followups: $n due"; else echo "followups: nothing due; next: $(next_check)"; fi
 }
 
 cmd_add() {
@@ -115,11 +314,13 @@ cmd_add() {
   [ ! -e "$f" ] || die "add: $f exists; edit it, or use another id"
   jq . <<<"$j" > "$f.$$" && mv "$f.$$" "$f"
   echo "added $f: check $(jq -r .check_at "$f"), expires $(jq -r .expires_at "$f")"
-  owner >/dev/null || echo "followups: the loop is not running on this machine; run the skill's Start procedure"
+  { timer_state >/dev/null && live_receiver >/dev/null; } \
+    || echo "followups: nothing delivers due items on this machine yet; run the skill's Start procedure"
 }
 
 cmd_list() {
-  echo "loop: $(owner)"
+  echo "timer: $(timer_state)"
+  echo "receiver: $(receiver_state)"
   items || { echo "no open items"; return 0; }
   jq -rs 'sort_by(.check_at)[] | "\(.check_at)  \(.id)  \(.title)  [expires \(.expires_at)]"' "$D"/open/*.json
 }
@@ -143,20 +344,86 @@ cmd_snooze() {
   echo "snoozed: $1 to $2"
 }
 
-cmd_hook() {   # silent unless open items exist and no live session owns the loop
+cmd_hook() {   # silent unless open items exist and the timer is stopped or no session receives them
   items || return 0
   local why
-  why=$(owner) && return 0
-  echo "followups: $(ls "$D"/open/*.json | wc -l | tr -d ' ') open item(s) on this machine, and the loop is not running ($why). In your first turn, invoke skill followups and run its Start procedure."
+  if ! why=$(timer_state); then
+    echo "followups: $(count) open item(s) on this machine, and the timer that posts them when due is not running ($why). In your first turn, invoke skill followups and run its Start procedure."
+    return 0
+  fi
+  why=$(receiver_state) && return 0
+  echo "followups: $(count) open item(s) on this machine, and no live session receives them when due ($why). In your first turn, invoke skill followups and run its Start procedure."
+}
+
+cmd_self_check() {
+  local t s me=$$ fail=0 past older later out
+  t=$(mktemp -d "${TMPDIR:-/tmp}/followups-check.XXXXXX") || die "self-check: mktemp failed"
+  s="$t/f/bin/followups"
+  mkdir -p "$t/f/bin" "$t/s" "$t/stub"
+  cp "$0" "$s"
+  printf '#!/bin/bash\ncat >> "%s/posted.txt"\n' "$t" > "$t/stub/nc"
+  printf '#!/bin/bash\necho "$*" >> "%s/notified.txt"\n' "$t" > "$t/stub/osascript"
+  chmod +x "$t/stub/nc" "$t/stub/osascript"
+  python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$t/s/in.sock" \
+    || die "self-check: python3 could not make a socket"
+  fu() { env -u CLAUDE_PID FOLLOWUPS_DIR="$t/f" FOLLOWUPS_SESSIONS="$t/s" FOLLOWUPS_NC="$t/stub/nc" \
+           FOLLOWUPS_PICKUP_WAIT=1 PATH="$t/stub:$PATH" bash "$s" "$@"; }
+  bad() { echo "self-check FAILED: $1"; fail=1; }
+  reg() { jq -n --arg n "$1" --argjson pid "$me" --arg st "$2" --argjson ts "$3" --arg sock "$t/s/in.sock" \
+            '{name: $n, pid: $pid, kind: "interactive", peerProtocol: 1, status: $st, statusUpdatedAt: $ts,
+              messagingSocketPath: $sock}' > "$t/s/$me.json"; }
+  item() { jq -n --arg id "$1" --arg c "$2" --arg e "$3" --arg k "$4" \
+             '{id: $id, title: "title \($id)", check_at: $c, expires_at: $e, check: $k}' | fu add >/dev/null; }
+  past=$(jq -nr '(now - 60) | floor | todateiso8601')
+  older=$(jq -nr '(now - 120) | floor | todateiso8601')
+  later=$(jq -nr '(now + 86400) | floor | todateiso8601')
+  item a1 "$past" "$later" "look at A"
+  item x1 "$older" "$past" "too late"
+  item l1 "$past" "$later" "$(jq -nr '"L" * 3500')"
+  fu hook | grep 'timer that posts them when due is not running' >/dev/null || bad "hook: no pass yet"
+  fu fire --dry-run | grep '^WOULD NOTIFY' >/dev/null || bad "dry run: names the notification"
+  [ ! -f "$t/f/last-fire.json" ] && [ ! -f "$t/f/sent.tsv" ] && [ -f "$t/f/open/x1.json" ] || bad "dry run: changes nothing"
+  fu fire >/dev/null
+  grep -q 'No live Claude Code session' "$t/notified.txt" 2>/dev/null || bad "no receiver: the user is notified"
+  [ ! -s "$t/posted.txt" ] || bad "no receiver: nothing is posted"
+  [ -f "$t/f/expired/x1.json" ] || bad "an expired item moves to expired/"
+  fu hook | grep 'no live session receives them' >/dev/null || bad "hook: no receiver"
+  reg me busy 1
+  fu claim me | grep '^claimed: me' >/dev/null || bad "claim by name"
+  fu hook | grep . >/dev/null && bad "hook: silent with a timer and a receiver"
+  fu fire >/dev/null
+  out=$(cat "$t/posted.txt" 2>/dev/null)
+  case "$out" in *'[followups due]'*'--- a1:'*) ;; *) bad "a due item is posted to the receiver" ;; esac
+  case "$out" in *'cut at 3000 of 3500'*) ;; *) bad "a long check is cut" ;; esac
+  : > "$t/posted.txt"; fu fire >/dev/null
+  [ ! -s "$t/posted.txt" ] || bad "an item is not posted again within ${REPEAT_H}h"
+  fu snooze a1 "$older" >/dev/null; fu fire >/dev/null
+  grep -q -- '--- a1:' "$t/posted.txt" || bad "a snoozed item is posted again at its new time"
+  grep -q -- '--- l1:' "$t/posted.txt" && bad "only the snoozed item is posted again"
+  out=$(fu tick); [ $? -eq 3 ] && case "$out" in 'NOT OWNER:'*) true ;; *) false ;; esac || bad "tick retires the cron job"
+  reg me idle 5; : > "$t/notified.txt"; item b1 "$past" "$later" "look at B"; fu fire >/dev/null
+  grep -q 'has not started' "$t/notified.txt" 2>/dev/null || bad "an idle receiver that does not start is reported"
+  mkdir "$t/f/fire.lock"; echo "$me $(pstart "$me")" > "$t/f/fire.lock/owner"
+  fu fire | grep 'another pass is running' >/dev/null || bad "a second pass does not run"
+  rm -rf "$t/f/fire.lock"
+  rm -f "$t/f/receiver.json"
+  jq -n --arg p "$me" --arg ps "$(pstart "$me")" '{pid: $p, pid_start: $ps, session_name: "old-name"}' > "$t/f/loop.lock"
+  fu list | grep '^receiver: me ' >/dev/null || bad "the owner of the old loop receives, found by pid after a rename"
+  rm -rf "$t"
+  if [ $fail -eq 0 ]; then echo "self-check: ok"; else echo "self-check: FAILED"; fi
+  return $fail
 }
 
 case "${1:-}" in
   add) cmd_add ;;
   list) cmd_list ;;
   claim) shift; cmd_claim "$@" ;;
-  tick) cmd_tick ;;
+  fire) shift; cmd_fire "$@" ;;
+  install-timer) shift; cmd_install_timer "$@" ;;
   done) shift; cmd_done "$@" ;;
   snooze) shift; cmd_snooze "$@" ;;
   hook) cmd_hook ;;
-  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  tick) cmd_tick ;;
+  self-check) cmd_self_check ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

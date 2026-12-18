@@ -1347,7 +1347,7 @@
       "hosts": [
         "claude"
       ],
-      "summary": "Per-machine list of dated follow-ups (check time, expiry, self-contained check text) that exactly one live Claude Code session checks every 3 hours with a recurring CronCreate job. scripts/followups keeps the items and a lock (pid plus process start time, heartbeat, takeover after 7 hours without a tick) so only one session runs the loop, prints due items on each tick, asks for a re-arm before CronCreate deletes the job at 7 days, and provides a SessionStart hook that tells a new session to start the loop when open items have no live owner."
+      "summary": "Per-machine list of dated follow-ups (check time, expiry, self-contained check text). A launchd timer runs scripts/followups every 15 minutes with no model; when an item is due, the script posts it into the inbox socket of one live Claude Code session, or raises a macOS notification when no session receives. Covers claiming the receiving session, the 3-hour repeat for items left open, expiry, a SessionStart hook for a stopped timer or a missing receiver, a self-check, and moving off the CronCreate loop of version 1."
     },
     {
       "name": "zone-topology-spread-cannot-move-packed-pods",
