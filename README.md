@@ -360,6 +360,8 @@ environments and older Codex versions.
 | [`gmail-split-delivery-unrecognized-route` plugin](./plugins/gmail-split-delivery-unrecognized-route/) | plugin | Claude, Codex | Single-skill plugin: gmail-split-delivery-unrecognized-route |
 | [prior-art-before-building](./skills/prior-art-before-building/SKILL.md) | skill | Claude, Codex | Before building a technical wheel (protocol client, transport adapter, parser, crypto or auth flow, format converter), search for existing libraries, other projects' adapters and forks, and record each as used, diffed against, copied from or rejected, with the reason. Opinionated product behaviour is exempt. |
 | [`prior-art-before-building` plugin](./plugins/prior-art-before-building/) | plugin | Claude, Codex | Single-skill plugin: prior-art-before-building |
+| [youtube-subtitles-as-text](./skills/youtube-subtitles-as-text/SKILL.md) | skill | Claude, Codex | Read what a YouTube video says as plain text: yt-dlp --skip-download fetches the subtitle track only (manual first, then the original-language auto track), strips VTT timing and rolling duplicates, labels the track, and prints one line for private, blocked, removed or subtitle-less videos. |
+| [`youtube-subtitles-as-text` plugin](./plugins/youtube-subtitles-as-text/) | plugin | Claude, Codex | Single-skill plugin: youtube-subtitles-as-text |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries

@@ -1,0 +1,17 @@
+{
+  "name": "youtube-subtitles-as-text",
+  "version": "1.0.0",
+  "description": "Read what a YouTube video says as plain text: yt-dlp --skip-download fetches the subtitle track only (manual first, then the original-language auto track), strips VTT timing and rolling duplicates, labels the track, and prints one line for private, blocked, removed or subtitle-less videos.",
+  "author": "voitta-ai",
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "keywords": [
+    "claude",
+    "codex",
+    "youtube",
+    "yt-dlp",
+    "subtitles"
+  ],
+  "skills": "./skills/"
+}
