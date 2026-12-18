@@ -820,6 +820,11 @@
       "name": "prior-art-before-building",
       "source": "./plugins/prior-art-before-building/",
       "description": "Before building a technical wheel (protocol client, transport adapter, parser, crypto or auth flow, format converter), search for existing libraries, other projects' adapters and forks, and record each as used, diffed against, copied from or rejected, with the reason. Opinionated product behaviour is exempt."
+    },
+    {
+      "name": "youtube-subtitles-as-text",
+      "source": "./plugins/youtube-subtitles-as-text/",
+      "description": "Read what a YouTube video says as plain text: yt-dlp --skip-download fetches the subtitle track only (manual first, then the original-language auto track), strips VTT timing and rolling duplicates, labels the track, and prints one line for private, blocked, removed or subtitle-less videos."
     }
   ]
 }
