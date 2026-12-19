@@ -1,7 +1,7 @@
 {
   "name": "rename-session",
   "description": "Show a Claude Code session's three names (peer address, Remote Control, cmux workspace:tab) and rename them to one value: pick one of them, a new name, or nothing. cc-names show/set does the cmux part and prints the /rename line; cc/cx launch wrappers name all three at start; cc-names who/pick/sync.",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "author": {
     "name": "voitta-ai"
   },

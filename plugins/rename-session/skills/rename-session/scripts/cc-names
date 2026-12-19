@@ -3,25 +3,34 @@
 
 A session has three names that nothing keeps in sync:
   peer address     ListAgents / SendMessage; ``claude -n`` or ``/rename``
-  Remote Control   ``claude --remote-control <name>``
-  cmux tab title   ``cmux tab-action --action rename``
+  Remote Control   ``claude --remote-control <name>`` or ``/remote-control``
+  cmux name        ``<workspace>:<tab>``
 
-The peer-address name is readable from ``~/.claude/sessions/<pid>.json``
-(fields ``name`` and ``nameSource``: ``user`` after ``-n`` or ``/rename``,
-``derived`` otherwise). The tab title is readable from ``cmux tree``. The
-Remote Control name is readable only from a ``--remote-control <name>`` launch
-argument; a name set later with ``/remote-control`` is not stored locally.
+Convention: the session name IS the cmux name, ``<workspace>:<tab>``. A bare
+NAME means ``<current workspace>:NAME``.
 
-A session's cmux name is ``<workspace>:<tab>``. A session name counts as
-matching when it equals that or the bare tab title.
+The peer-address name and its source (``user`` after ``-n`` or ``/rename``;
+``derived`` or ``auto`` otherwise) are read from
+``~/.claude/sessions/<pid>.json``. A ``bridgeSessionId`` there means Remote
+Control is connected; its name is not stored locally, except as a
+``--remote-control <name>`` launch argument. Workspaces and tabs come from
+``cmux tree``; the status glyph Claude Code puts in front of its terminal
+title is dropped.
 
-  cc-names who                         table of live sessions with their tab
+  cc-names who                         table of live sessions
   cc-names show                        this session's three names
-  cc-names set NAME [--dry-run]        rename this session's tab so its cmux name
-                                       is NAME; print the slash commands that
-                                       rename the session and Remote Control
+  cc-names set NAME [--create-workspace] [--dry-run]
+                                       place and rename this session's tab so its
+                                       cmux name is the convention name for NAME,
+                                       then print the slash commands to type
   cc-names pick [NAME] [--no-prompt]   resolve a launch name; exit 3 on collision
-  cc-names sync [--all] [--dry-run]    rename tabs to match user-set session names
+  cc-names place NAME [--literal] [--create-workspace]
+                                       place and rename the caller's tab; print
+                                       the full name (used by cc). --literal: NAME
+                                       is a tab title in the current workspace,
+                                       even with a colon in it
+  cc-names sync [--all] [--dry-run]    rename tabs to match user-set session
+                                       names in their own workspace (never moves)
 
 Stdlib only; runs on the system python3 of macOS.
 """
@@ -35,6 +44,9 @@ import sys
 
 SESSIONS_DIR = os.path.expanduser("~/.claude/sessions")
 SHELL_TITLES = {"", "bash", "zsh", "sh", "fish", "-bash", "-zsh", "login", "terminal"}
+# Claude Code prefixes its terminal title with a status glyph ("✳ ", a spinner
+# frame while busy). It is not part of the name.
+_GLYPH = re.compile(r"^[^\w\s\[\(]{1,2}\s+")
 
 
 def run(cmd, stdin=None):
@@ -46,30 +58,41 @@ def run(cmd, stdin=None):
     return retval
 
 
+def clean_title(title):
+    retval = _GLYPH.sub("", title or "")
+    return retval
+
+
 def cmux_surfaces():
-    """Return {tty: {"surface": ref, "workspace": title, "tab": title}} from ``cmux tree --all``."""
+    """{tty: {"surface", "workspace", "workspace_ref", "tab"}} from ``cmux tree --all``."""
     _, out, _ = run(["cmux", "tree", "--all"])
     surfaces = {}
-    workspace = "-"
+    workspace, ws_ref = "-", None
     for line in out.splitlines():
-        ws = re.search(r'workspace workspace:\d+ "([^"]*)"', line)
+        ws = re.search(r'workspace (workspace:\d+) "([^"]*)"', line)
         if ws:
-            workspace = ws.group(1)
+            ws_ref, workspace = ws.group(1), ws.group(2)
             continue
         surf = re.search(r'surface (surface:\d+) \[terminal\] "([^"]*)".*tty=(ttys\d+)', line)
         if surf:
-            surfaces[surf.group(3)] = {"surface": surf.group(1), "workspace": workspace, "tab": surf.group(2)}
+            surfaces[surf.group(3)] = {"surface": surf.group(1), "workspace": workspace,
+                                       "workspace_ref": ws_ref, "tab": clean_title(surf.group(2))}
     retval = surfaces
     return retval
 
 
+def workspace_refs():
+    """{title: ref} for every workspace."""
+    _, out, _ = run(["cmux", "tree", "--all"])
+    retval = {m.group(2): m.group(1)
+              for m in re.finditer(r'workspace (workspace:\d+) "([^"]*)"', out)}
+    return retval
+
+
 def pid_tty(pid):
-    _, out, _ = run(["ps", "-o", "tty=,lstart=", "-p", str(pid)])
-    parts = out.split()
-    if not parts:
-        retval = None, None
-    else:
-        retval = parts[0], " ".join(parts[1:5])
+    _, out, _ = run(["ps", "-o", "tty=", "-p", str(pid)])
+    tty = out.strip()
+    retval = tty or None
     return retval
 
 
@@ -79,11 +102,12 @@ def live_sessions():
     sessions = []
     for path in sorted(glob.glob(os.path.join(SESSIONS_DIR, "*.json"))):
         try:
-            data = json.load(open(path))
+            with open(path) as fh:
+                data = json.load(fh)
         except (OSError, ValueError):
             continue
         pid = data.get("pid")
-        tty, started = pid_tty(pid) if pid else (None, None)
+        tty = pid_tty(pid) if pid else None
         if tty is None:
             continue
         surf = surfaces.get(tty, {})
@@ -92,11 +116,9 @@ def live_sessions():
             "session_id": data.get("sessionId", ""),
             "name": data.get("name", ""),
             "source": data.get("nameSource", "") or "-",
-            "kind": data.get("kind", ""),
+            "remote": bool(data.get("bridgeSessionId")),
             "status": data.get("status", ""),
-            "cwd": data.get("cwd", ""),
             "tty": tty,
-            "started": started,
             "surface": surf.get("surface", "-"),
             "workspace": surf.get("workspace", "-"),
             "tab": surf.get("tab", "-"),
@@ -118,35 +140,21 @@ def caller_surface():
     return retval
 
 
-def rename_tab(surface, title, dry_run):
-    cmd = ["cmux", "tab-action", "--action", "rename", "--surface", surface, "--title", title]
-    if dry_run:
-        print("would run:", " ".join(cmd))
-        retval = 0
-    else:
-        rc, _, err = run(cmd)
-        if rc != 0:
-            print("rename failed:", err.strip(), file=sys.stderr)
-        retval = rc
-    return retval
-
-
 def cmux_name(s):
     """``<workspace>:<tab>`` for a session in cmux, else None."""
     retval = None if s["tab"] == "-" else f'{s["workspace"]}:{s["tab"]}'
     return retval
 
 
-def names_match(s):
-    retval = s["name"] in (s["tab"], cmux_name(s))
-    return retval
-
-
-def tab_title_for(name, workspace):
-    """The tab title that gives the cmux name ``name``: a leading
-    ``<workspace>:`` is the workspace's part, so the tab gets the rest."""
-    prefix = f"{workspace}:"
-    retval = name[len(prefix):] if name.startswith(prefix) and len(name) > len(prefix) else name
+def target(name, workspace):
+    """(workspace, tab) that NAME means under the convention, or None if NAME
+    is malformed. Splits on the first colon only."""
+    name = name.strip()
+    if ":" in name:
+        ws, tab = (part.strip() for part in name.split(":", 1))
+    else:
+        ws, tab = workspace, name
+    retval = (ws, tab) if ws and tab and ws != "-" else None
     return retval
 
 
@@ -166,8 +174,8 @@ def own_session():
     return retval
 
 
-def remote_control_name(pid):
-    """The ``--remote-control`` launch name, or None when it was not given."""
+def remote_control_launch_name(pid):
+    """The ``--remote-control`` launch argument, or None."""
     _, out, _ = run(["ps", "-ww", "-o", "args=", "-p", str(pid)])
     argv = out.split()
     retval = None
@@ -179,70 +187,139 @@ def remote_control_name(pid):
     return retval
 
 
+def place(surface, tty, current_ws, ws, tab, create, dry_run):
+    """Move the surface to workspace ``ws`` if it is elsewhere, then title it
+    ``tab``. Returns (ok, message). After a move the surface is found again by
+    its tty, never by the old ref."""
+    if ws != current_ws:
+        refs = workspace_refs()
+        if ws in refs:
+            cmd = ["cmux", "move-surface", "--surface", surface, "--workspace", refs[ws],
+                   "--focus", "false"]
+        elif create:
+            cmd = ["cmux", "move-tab-to-new-workspace", "--surface", surface, "--title", ws,
+                   "--focus", "false"]
+        else:
+            return False, (f"there is no workspace '{ws}'; re-run with --create-workspace "
+                           "to create it, or pick another name")
+        if dry_run:
+            print("would run:", " ".join(cmd))
+        else:
+            rc, _, err = run(cmd)
+            if rc != 0:
+                return False, f"moving the tab to '{ws}' failed: {err.strip()}"
+            moved = cmux_surfaces().get(tty)
+            if not moved or moved["workspace"] != ws:
+                return False, f"the tab did not arrive in '{ws}'; nothing renamed"
+            surface = moved["surface"]
+    cmd = ["cmux", "tab-action", "--action", "rename", "--surface", surface, "--title", tab]
+    if dry_run:
+        print("would run:", " ".join(cmd))
+    else:
+        rc, _, err = run(cmd)
+        if rc != 0:
+            return False, f"tab rename failed (the tab is now in workspace '{ws}'): {err.strip()}"
+    return True, f"cmux: {ws}:{tab}"
+
+
 def cmd_show(_args):
     s = own_session()
     if s is None:
         print("no Claude Code session found among this process's ancestors", file=sys.stderr)
         return 1
-    rc_name = remote_control_name(s["pid"])
+    launch = remote_control_launch_name(s["pid"])
     print(f'session name:   {s["name"]} ({s["source"]})')
-    if rc_name:
-        print(f"remote control: {rc_name} (launch name; /remote-control may have changed it since)")
+    if s["remote"]:
+        note = f"launched as {launch}; " if launch else ""
+        print(f"remote control: connected ({note}name not readable locally; it follows "
+              "/rename unless set with /remote-control)")
     else:
-        print("remote control: not readable locally; it follows the session name "
-              "unless set with /remote-control <name>")
+        print("remote control: off")
     print(f"cmux:           {cmux_name(s) or 'not in cmux'}")
     return 0
 
 
 def cmd_set(args):
-    name = next((a for a in args if not a.startswith("--")), "").strip()
-    if not name:
-        print("usage: cc-names set NAME [--dry-run]", file=sys.stderr)
-        return 2
+    name = next((a for a in args if not a.startswith("--")), "")
     dry_run = "--dry-run" in args
+    create = "--create-workspace" in args
     s = own_session()
     if s is None:
         print("no Claude Code session found among this process's ancestors", file=sys.stderr)
         return 1
-    retval = 0
     if s["surface"] == "-":
+        full = name.strip()
+        if not full:
+            print("usage: cc-names set NAME [--create-workspace] [--dry-run]", file=sys.stderr)
+            return 2
         print("cmux: not in cmux, nothing to rename")
     else:
-        title = tab_title_for(name, s["workspace"])
-        if title == s["tab"]:
-            print(f'cmux: already {cmux_name(s)}')
+        where = target(name, s["workspace"])
+        if where is None:
+            print(f"'{name}' is not a usable name: use NAME or WORKSPACE:NAME", file=sys.stderr)
+            return 2
+        ws, tab = where
+        full = f"{ws}:{tab}"
+        if (s["workspace"], s["tab"]) == where:
+            print(f"cmux: already {full}")
         else:
-            retval = rename_tab(s["surface"], title, dry_run)
-            if retval == 0 and not dry_run:
-                print(f'cmux: renamed to {s["workspace"]}:{title}')
-    if s["name"] == name:
-        print("session: already named", name)
+            ok, msg = place(s["surface"], s["tty"], s["workspace"], ws, tab, create, dry_run)
+            print(msg if ok else f"cmux: {msg}")
+            if not ok:
+                return 1
+    lines = []
+    if s["name"] != full:
+        lines.append(f"/rename {full}")
+    if s["remote"]:
+        note = "only if Remote Control was named apart from the session"
     else:
-        print(f"session: type  /rename {name}")
-    rc_name = remote_control_name(s["pid"])
-    if rc_name:
-        # A launch name: the live value is not readable, so do not compare.
-        print(f"remote control: named at launch; type  /remote-control {name}")
-    else:
-        print("remote control: follows /rename; if it was named with /remote-control, "
-              f"type  /remote-control {name}")
-    return retval
+        note = "only to turn Remote Control on"
+    print("type:")
+    for line in lines:
+        print(f"  {line}")
+    print(f"  /remote-control {full}    ({note})")
+    return 0
+
+
+def cmd_place(args):
+    """For cc: place and rename the caller's tab, print the full name."""
+    name = next((a for a in args if not a.startswith("--")), "")
+    create = "--create-workspace" in args
+    literal = "--literal" in args
+    surface = caller_surface()
+    surfaces = cmux_surfaces()
+    mine = next(((tty, v) for tty, v in surfaces.items() if v["surface"] == surface), None)
+    if mine is None:
+        print(name.strip())
+        return 0
+    tty, me = mine
+    where = (me["workspace"], name.strip()) if literal and name.strip() else target(name, me["workspace"])
+    if where is None:
+        print(f"'{name}' is not a usable name: use NAME or WORKSPACE:NAME", file=sys.stderr)
+        return 2
+    ws, tab = where
+    ok, msg = place(me["surface"], tty, me["workspace"], ws, tab, create, False)
+    if not ok:
+        print(f"cc-names: {msg}", file=sys.stderr)
+        return 1
+    print(f"{ws}:{tab}")
+    return 0
 
 
 def cmd_who(_args):
     rows = live_sessions()
-    print("PID\tNAME\tSRC\tSTATUS\tTTY\tWORKSPACE\tTAB\tMATCH")
+    print("PID\tNAME\tSRC\tRC\tSTATUS\tTTY\tWORKSPACE\tTAB\tMATCH")
     for s in rows:
         if s["tab"] == "-":
             match = "-"
-        elif names_match(s):
+        elif s["name"] == cmux_name(s):
             match = "ok"
         else:
             match = "differs"
-        print("\t".join(str(s[k]) for k in ("pid", "name", "source", "status", "tty", "workspace", "tab")) + "\t" + match)
-    retval = 0
-    return retval
+        rc = "on" if s["remote"] else "-"
+        print("\t".join(str(v) for v in (s["pid"], s["name"], s["source"], rc, s["status"],
+                                         s["tty"], s["workspace"], s["tab"], match)))
+    return 0
 
 
 def sanitize(name):
@@ -257,21 +334,19 @@ def cmd_pick(args):
     cwd_base = os.path.basename(os.getcwd())
     surfaces = cmux_surfaces()
     my_surface = caller_surface()
-    my_tab = next((v["tab"] for v in surfaces.values() if v["surface"] == my_surface), "")
+    me = next((v for v in surfaces.values() if v["surface"] == my_surface), {})
+    my_tab = me.get("tab", "")
     if explicit:
         name, origin = sanitize(explicit), "argument"
     elif my_tab.lower() not in SHELL_TITLES and my_tab != cwd_base:
         name, origin = sanitize(my_tab), "tab title"
     else:
         name, origin = sanitize(cwd_base), "folder"
-    taken = set()
-    for s in live_sessions():
-        if s["surface"] != my_surface:
-            taken.add(s["name"])
-            if s["tab"] != "-":
-                taken.add(s["tab"])
-    if name in taken:
-        print(f"collision: '{name}' ({origin}) is already a live session or tab name", file=sys.stderr)
+    where = target(name, me.get("workspace", "-"))
+    full = f"{where[0]}:{where[1]}" if where else name
+    taken = {s["name"] for s in live_sessions() if s["surface"] != my_surface}
+    if full in taken:
+        print(f"collision: '{full}' ({origin}) is already a live session name", file=sys.stderr)
         retval = 3
         if not no_prompt:
             print(name)
@@ -294,21 +369,25 @@ def cmd_sync(args):
         rows = [s for s in rows if s["surface"] == surface]
     retval = 0
     for s in rows:
-        if s["source"] != "user" or s["surface"] == "-" or names_match(s):
+        if s["source"] != "user" or s["surface"] == "-" or s["name"] == cmux_name(s):
             continue
-        prefix = s["name"].split(":", 1)[0] if ":" in s["name"] else None
-        if prefix and prefix != s["workspace"]:
-            print(f'skip {s["name"]}: its prefix is not this tab\'s workspace ({s["workspace"]})')
+        where = target(s["name"], s["workspace"])
+        if where is None or where[0] != s["workspace"]:
+            print(f'skip {s["name"]}: not a name in this tab\'s workspace ({s["workspace"]}); '
+                  "sync never moves tabs")
             continue
-        rc = rename_tab(s["surface"], tab_title_for(s["name"], s["workspace"]), dry_run)
-        retval = retval or rc
+        ok, msg = place(s["surface"], s["tty"], s["workspace"], where[0], where[1], False, dry_run)
+        if not ok:
+            print(msg, file=sys.stderr)
+            retval = 1
     return retval
 
 
 def main():
     args = sys.argv[1:]
     verb = args[0] if args else "who"
-    handlers = {"who": cmd_who, "show": cmd_show, "set": cmd_set, "pick": cmd_pick, "sync": cmd_sync}
+    handlers = {"who": cmd_who, "show": cmd_show, "set": cmd_set, "place": cmd_place,
+                "pick": cmd_pick, "sync": cmd_sync}
     if verb not in handlers:
         print(__doc__)
         retval = 2
