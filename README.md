@@ -362,6 +362,8 @@ environments and older Codex versions.
 | [`prior-art-before-building` plugin](./plugins/prior-art-before-building/) | plugin | Claude, Codex | Single-skill plugin: prior-art-before-building |
 | [youtube-subtitles-as-text](./skills/youtube-subtitles-as-text/SKILL.md) | skill | Claude, Codex | Read what a YouTube video says as plain text: yt-dlp --skip-download fetches the subtitle track only (manual first, then the original-language auto track), strips VTT timing and rolling duplicates, labels the track, and prints one line for private, blocked, removed or subtitle-less videos. |
 | [`youtube-subtitles-as-text` plugin](./plugins/youtube-subtitles-as-text/) | plugin | Claude, Codex | Single-skill plugin: youtube-subtitles-as-text |
+| [claude-desktop-code-session-peers](./skills/claude-desktop-code-session-peers/SKILL.md) | skill | Claude, Codex | Desktop-app Code sessions as cross-session peers, and starting one with a claude://code/new deep link. Registry fields, finding the launched session, worktree cwds, GUI-session requirement |
+| [`claude-desktop-code-session-peers` plugin](./plugins/claude-desktop-code-session-peers/) | plugin | Claude, Codex | Single-skill plugin: claude-desktop-code-session-peers |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries

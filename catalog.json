@@ -1551,6 +1551,15 @@
       "files": [
         "scripts/youtube_subtitles.py"
       ]
+    },
+    {
+      "name": "claude-desktop-code-session-peers",
+      "path": "skills/claude-desktop-code-session-peers/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Claude desktop-app Code sessions are cross-session peers: each writes ~/.claude/sessions/<pid>.json with entrypoint \"claude-desktop\" and a messaging socket, but only after its first message. Start one from outside the app with open 'claude://code/new?q=<prompt>&folder=<path>', find it by a new registry file (entrypoint, startedAt, cwd prefix, since the app picks the name and may use a worktree), and call open from the user's GUI login session."
     }
   ],
   "collections": [
@@ -1747,7 +1756,8 @@
         "react-select-phantom-selection",
         "gmail-split-delivery-unrecognized-route",
         "prior-art-before-building",
-        "youtube-subtitles-as-text"
+        "youtube-subtitles-as-text",
+        "claude-desktop-code-session-peers"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -3875,6 +3885,19 @@
       "skills": [
         "youtube-subtitles-as-text"
       ]
+    },
+    {
+      "name": "claude-desktop-code-session-peers",
+      "claude_manifest": "plugins/claude-desktop-code-session-peers/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/claude-desktop-code-session-peers/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "claude-desktop-code-session-peers"
+      ],
+      "summary": "Single-skill plugin: claude-desktop-code-session-peers."
     }
   ],
   "defaults": {
