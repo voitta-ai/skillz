@@ -24,9 +24,11 @@ title is dropped.
                                        cmux name is the convention name for NAME,
                                        then print the slash commands to type
   cc-names pick [NAME] [--no-prompt]   resolve a launch name; exit 3 on collision
-  cc-names place NAME [--create-workspace]
+  cc-names place NAME [--literal] [--create-workspace]
                                        place and rename the caller's tab; print
-                                       the full name (used by cc)
+                                       the full name (used by cc). --literal: NAME
+                                       is a tab title in the current workspace,
+                                       even with a colon in it
   cc-names sync [--all] [--dry-run]    rename tabs to match user-set session
                                        names in their own workspace (never moves)
 
@@ -216,7 +218,7 @@ def place(surface, tty, current_ws, ws, tab, create, dry_run):
     else:
         rc, _, err = run(cmd)
         if rc != 0:
-            return False, f"tab rename failed: {err.strip()}"
+            return False, f"tab rename failed (the tab is now in workspace '{ws}'): {err.strip()}"
     return True, f"cmux: {ws}:{tab}"
 
 
@@ -283,6 +285,7 @@ def cmd_place(args):
     """For cc: place and rename the caller's tab, print the full name."""
     name = next((a for a in args if not a.startswith("--")), "")
     create = "--create-workspace" in args
+    literal = "--literal" in args
     surface = caller_surface()
     surfaces = cmux_surfaces()
     mine = next(((tty, v) for tty, v in surfaces.items() if v["surface"] == surface), None)
@@ -290,7 +293,7 @@ def cmd_place(args):
         print(name.strip())
         return 0
     tty, me = mine
-    where = target(name, me["workspace"])
+    where = (me["workspace"], name.strip()) if literal and name.strip() else target(name, me["workspace"])
     if where is None:
         print(f"'{name}' is not a usable name: use NAME or WORKSPACE:NAME", file=sys.stderr)
         return 2

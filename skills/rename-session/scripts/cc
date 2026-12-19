@@ -17,8 +17,10 @@
 set -u
 
 name=""
+explicit=0
 if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
   name="$1"
+  explicit=1
   shift
 fi
 
@@ -35,11 +37,18 @@ if [ "$prompt" = "always" ] || { [ "$prompt" = "collide" ] && [ $rc -eq 3 ]; }; 
   fi
   printf 'session name [%s]: ' "$picked" >&2
   read -r answer
-  [ -n "$answer" ] && picked="$answer"
+  [ -n "$answer" ] && { picked="$answer"; explicit=1; }
 fi
 name="$picked"
 
-full="$("$picker" place "$name")" || { echo "cc: could not place the tab; launching as '$name'" >&2; full="$name"; }
+# Only a name the user typed may name another workspace; an inferred tab
+# title or folder name stays a tab title here, colon or not.
+literal=""
+[ "$explicit" = 1 ] || literal="--literal"
+if ! full="$("$picker" place "$name" $literal)"; then
+  echo "cc: not launching: the tab could not be placed as '$name' (see above)" >&2
+  exit 1
+fi
 name="${full:-$name}"
 
 set -- -n "$name" "$@"
