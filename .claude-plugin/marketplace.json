@@ -825,6 +825,11 @@
       "name": "youtube-subtitles-as-text",
       "source": "./plugins/youtube-subtitles-as-text/",
       "description": "Read what a YouTube video says as plain text: yt-dlp --skip-download fetches the subtitle track only (manual first, then the original-language auto track), strips VTT timing and rolling duplicates, labels the track, and prints one line for private, blocked, removed or subtitle-less videos."
+    },
+    {
+      "name": "claude-desktop-code-session-peers",
+      "source": "./plugins/claude-desktop-code-session-peers/",
+      "description": "Single-skill plugin: claude-desktop-code-session-peers."
     }
   ]
 }

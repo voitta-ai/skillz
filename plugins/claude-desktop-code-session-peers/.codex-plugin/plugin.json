@@ -1,0 +1,10 @@
+{
+  "name": "claude-desktop-code-session-peers",
+  "version": "1.0.0",
+  "description": "Claude desktop-app Code sessions are cross-session peers: each writes ~/.claude/sessions/<pid>.json with entrypoint \"claude-desktop\" and a messaging socket, but only after its first message. Start one from outside the app with open 'claude://code/new?q=<prompt>&folder=<path>', find it by a new registry file (entrypoint, startedAt, cwd prefix, since the app picks the name and may use a worktree), and call open from the user's GUI login session.",
+  "author": "voitta-ai",
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}
