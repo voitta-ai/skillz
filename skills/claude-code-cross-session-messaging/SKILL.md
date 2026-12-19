@@ -278,6 +278,13 @@ nor for subagent calls. Pointing the private dir's registry at
 then register as a visible peer, and replies to it reach only a live engine
 process.
 
+This routes the model's sends; it does not enforce the app's send policy. An
+engine that can run shell commands or write files can still write to a
+peer's inbox socket directly (next section), skipping the app's allow-list
+and confirmation. Where that policy must hold, also deny the engine shell
+and file-write tools, or run it as another OS user: `/tmp/cc-socks/` is mode
+0700, owned by the user whose sessions it holds.
+
 ### A socket message with no `from` is delivered, one way
 
 A local process that is not a Claude session can write one JSON line to a
@@ -316,7 +323,7 @@ For the receiver:
 | Peer silent | check the lead/main session for its pending prompt, then `ListAgents` state |
 | No reply, expired, held or refused | say "outstanding / unknown"; never write its answer |
 | Target is not running | launch-a-callee, after the two questions above |
-| SDK-embedded engine finds no peers | it reads its own `CLAUDE_CONFIG_DIR`; disallow `ListAgents`/`SendMessage`, use the app's tools |
+| SDK-embedded engine finds no peers | it reads its own `CLAUDE_CONFIG_DIR`; disallow `ListAgents`/`SendMessage`, use the app's tools; that routes sends, it does not enforce policy (deny shell and file writes too) |
 | Message from a non-Claude process | one JSON line to `messagingSocketPath`; without `from` it is one-way |
 
 ## Related
