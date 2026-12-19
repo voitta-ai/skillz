@@ -4,8 +4,10 @@
 #   cc [NAME] [claude args...]
 #
 # Resolves NAME (argument > human-set cmux tab title > folder basename, see
-# `cc-names pick`), renames the cmux tab this terminal lives in, then execs
-#   claude -n NAME --remote-control NAME [args...]
+# `cc-names pick`) and applies the <workspace>:<tab> convention with
+# `cc-names place`: a bare NAME becomes <current workspace>:NAME, and
+# WORKSPACE:NAME moves this tab into that existing workspace. Then execs
+#   claude -n WORKSPACE:NAME --remote-control WORKSPACE:NAME [args...]
 #
 # Environment:
 #   CC_PROMPT=collide|always|never   when to ask for the name (default collide:
@@ -37,11 +39,8 @@ if [ "$prompt" = "always" ] || { [ "$prompt" = "collide" ] && [ $rc -eq 3 ]; }; 
 fi
 name="$picked"
 
-surface="$(cmux identify 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["caller"]["surface_ref"])' 2>/dev/null)"
-if [ -n "$surface" ]; then
-  cmux tab-action --action rename --surface "$surface" --title "$name" >/dev/null 2>&1 \
-    || echo "cc: tab rename failed for $surface" >&2
-fi
+full="$("$picker" place "$name")" || { echo "cc: could not place the tab; launching as '$name'" >&2; full="$name"; }
+name="${full:-$name}"
 
 set -- -n "$name" "$@"
 if [ "${CC_REMOTE_CONTROL:-1}" != "0" ]; then
