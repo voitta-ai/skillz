@@ -16,7 +16,7 @@ description: |
   wrappers that set all three from one value), scripts/cc-names (show / set /
   who / pick / sync) and scripts/cc-who.
 author: Claude Code
-version: 2.0.0
+version: 2.1.0
 date: 2026-12-18
 source: two sessions on one machine (a ctox session and a cmux session) reconciling names after a peer routed around an unfindable session; mechanism built and verified in the cmux session
 source_file: skills/rename-session/SKILL.md
@@ -28,38 +28,48 @@ source_file: skills/rename-session/SKILL.md
 
 ## Procedure (when invoked)
 
+**Convention:** the session name *is* the cmux name, `<workspace>:<tab>`. A bare
+`NAME` means `<current workspace>:NAME`. `WORKSPACE:NAME` means tab `NAME` in
+workspace `WORKSPACE`: the tab moves there. A workspace is never renamed,
+because other tabs share it.
+
 1. **Display all three names** with `cc-names show`:
 
    ```
-   session name:   <name> (user|derived)
-   remote control: <name> (launch name; ...) | not readable locally; it follows the session name unless set with /remote-control <name>
+   session name:   <name> (user|derived|auto)
+   remote control: connected (name not readable locally; ...) | off
    cmux:           <workspace>:<tab> | not in cmux
    ```
 
-   Claude Code stores no live Remote Control name locally. The only readable
-   value is a `--remote-control <name>` launch argument, which `/remote-control`
-   may have changed since. So treat "not readable" as unknown, not as "none",
-   and a launch name as possibly stale.
-2. **Ask one multiple-choice question** (Claude Code: `AskUserQuestion`; a host
-   without one: a numbered list in the reply):
-   - rename all to the session name;
-   - rename all to the Remote Control name, only when it was readable;
-   - rename all to the cmux name, only when in cmux;
+   `derived` and `auto` both mean nobody chose the name (`auto` is a title
+   Claude Code generated from the conversation). Remote Control is `connected`
+   when the session's registry entry has a `bridgeSessionId`. Its name is not
+   stored locally; it follows `/rename` unless it was set with `/remote-control`.
+2. **Ask which name** (Claude Code: `AskUserQuestion`; a host without one: a
+   numbered list in the reply). Offer each distinct name once, as the full
+   convention name it would produce:
+   - the session name;
+   - the cmux name, when in cmux;
    - a new name (the free-text answer);
    - do nothing.
 
-   Offer each distinct name once. When all of them already agree, say so and
-   ask only whether to set a new name.
-3. **Apply the choice** with `cc-names set <NAME>`. It renames the cmux tab so
-   that `<workspace>:<tab>` equals NAME (a leading `<workspace>:` is the
-   workspace's part; the workspace itself is never renamed, because other tabs
-   share it), then prints the slash commands that change the other two. Hand
-   those lines to the user verbatim:
-   - `/rename <NAME>` for the session name: a user slash command, which the
-     model cannot run and nothing outside the session can trigger;
-   - `/remote-control <NAME>` only when Remote Control was named apart from the
-     session; otherwise it follows `/rename`.
-4. **Re-run `cc-names show`** after the user has typed them, and confirm that
+   When the names already agree, say so and ask only whether to set a new
+   name.
+3. **If Remote Control is off, ask a second question:** turn it on, named
+   with the name just chosen? Yes or no.
+4. **Apply** with `cc-names set <NAME>`. It moves the tab into the named
+   workspace if needed, titles it, and prints the lines to type. A
+   `WORKSPACE:NAME` whose workspace does not exist is refused; add
+   `--create-workspace` only when the user confirmed creating it (a typo with a
+   colon must not create a workspace). Then hand the user, verbatim:
+   - `/rename <workspace>:<tab>`, unless the session already has that name;
+   - `/remote-control <workspace>:<tab>`, when the answer to step 3 was yes, or
+     when Remote Control was named apart from the session.
+
+   These are user slash commands. The model cannot run them, and typing them
+   into the session's own prompt with `cmux send` is refused by the permission
+   gate as undermining oversight, so the user types them.
+5. **Re-run `cc-names show`** after the user has typed them, and confirm that
    the three agree.
 
 A rename stops the old name resolving for peers at once: see "Tell peers when
@@ -109,17 +119,19 @@ cc [NAME] [claude args...]
 cx [NAME] [codex args...]
 ```
 
-`cc` resolves the name, renames the cmux tab the terminal lives in, and execs
-`claude -n NAME --remote-control NAME ...`. Resolution order, from
-`cc-names pick`:
+`cc` resolves the name, applies the convention with `cc-names place` (a bare
+name becomes `<current workspace>:NAME`; `WORKSPACE:NAME` moves the tab into
+that existing workspace), and execs
+`claude -n WORKSPACE:NAME --remote-control WORKSPACE:NAME ...`. Resolution
+order, from `cc-names pick`:
 
 1. the argument, if given;
 2. the tab's current title, if a human set it (anything that is not a shell
    name and not the folder basename);
 3. the folder basename.
 
-It then checks the name against every live session's peer name and every
-tab that hosts a live session. On a collision it prompts, showing the
+It then checks the full name against every live session's peer name. On a
+collision it prompts, showing the
 resolved name as the default. `CC_PROMPT=always` prompts on every launch,
 `CC_PROMPT=never` never does (`cc` then launches with the colliding name,
 which the peer address book disambiguates by `[ref]`). `CC_REMOTE_CONTROL=0`
@@ -136,7 +148,7 @@ Make them the default way a tab starts an agent in cmux. In
 "actions": {
   "agents.claudeNamed": {
     "type": "command", "title": "Claude (named)",
-    "subtitle": "claude -n X --remote-control X, tab renamed to X",
+    "subtitle": "claude -n WS:X --remote-control WS:X, tab renamed to X",
     "command": "cc", "target": "newTabInCurrentPane", "shortcut": "cmd+shift+n"
   },
   "agents.codexNamed": {
@@ -158,18 +170,20 @@ prompt appears only when that name is already taken. If you want a plain
 
 ```
 $ cc-names who
-PID    NAME           SRC      STATUS  TTY      WORKSPACE  TAB    MATCH
-24342  ctox           user     idle    ttys004  work       ctox   ok
-87131  work:api       user     waiting ttys005  work       api    ok
-55120  reports        user     idle    ttys006  work       rpt    differs
-92678  hq-50          derived  idle    ttys008  work       blog   differs
+PID    NAME           SRC      RC  STATUS  TTY      WORKSPACE  TAB    MATCH
+87131  work:api       user     on  waiting ttys005  work       api    ok
+55120  work:reports   user     -   idle    ttys006  work       rpt    differs
+24342  ctox           user     -   idle    ttys004  work       ctox   differs
+92678  hq-50          derived  -   idle    ttys008  work       blog   differs
 ```
 
-(Values illustrative.) A name matches when it equals the tab title or the
-cmux name `<workspace>:<tab>`. `differs` with `SRC=user` means the tab was
-renamed after the session; `cc-names sync --all` renames every such tab at
-once (`--dry-run` prints the renames), and skips a name whose `<prefix>:` is
-a different workspace. `differs` with `SRC=derived` means the
+(Values illustrative.) A name matches only when it equals the cmux name
+`<workspace>:<tab>`; a bare name equal to the tab title is the convention not
+yet applied. `differs` with `SRC=user` and a name in the tab's own workspace
+means the tab was renamed after the session; `cc-names sync --all` retitles
+every such tab (`--dry-run` prints the renames). It never moves a tab, so it
+skips a name in another workspace and a bare name, which need `set` and a
+`/rename`. `differs` with `SRC=derived` or `auto` means the
 human named the tab and nobody named the session: the only fix is `/rename`
 in that session, or relaunching it through `cc`. The pid is what a peer
 message's `from="uds:/tmp/cc-socks/<pid>.sock"` carries, so a message can be
@@ -194,15 +208,20 @@ to the socket in the message's `from=`, not to the name.
 - `cc-names show`, run from a tool call inside a session, prints that
   session's three names (it finds the session by walking parent pids to a
   registry file, not by cwd).
-- `cc-names set <new> --dry-run` prints the `cmux tab-action` it would run and
-  the `/rename <new>` line; without `--dry-run` the tab is renamed, and after
-  the user types `/rename <new>`, `cc-names show` reports the same value
-  three times.
+- `cc-names set <new> --dry-run` prints the `cmux tab-action` it would run
+  and `/rename <workspace>:<new>`; `set OTHERWS:<new> --dry-run` prints a
+  `cmux move-surface` first; `set NOSUCHWS:<new>` is refused without
+  `--create-workspace`. Without `--dry-run` the tab is placed and renamed, and
+  after the user types the `/rename` line, `cc-names show` reports one name
+  for the session and cmux.
 - `cc-names who` shows `ok` on that session's row.
 
 ## Notes
 
 - Verified on Claude Code 2.1.266 and 2.1.271, cmux 0.64.22, macOS 26.
+  `nameSource: auto` and `bridgeSessionId` in the registry were seen on 2.1.340
+  to 2.1.353; that `bridgeSessionId` means Remote Control is connected is an
+  inference from which sessions carry it, not a documented contract.
   `claude --help` lists `-n, --name <name>` ("Set a display name for this
   session"), `--remote-control [name]`, and
   `--remote-control-session-name-prefix <prefix>`.
