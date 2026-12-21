@@ -132,6 +132,24 @@ per-policy runs described above are yours to add for your gate.
 - **Show the escape to the human.** If the gate falls back to a human approval,
   render a command that contains control characters escaped (`repr`). A raw
   `\r` in a card hides everything before it.
+- **Don't trust `sh -x` for external programs.** The trace lines of a
+  pipeline's members interleave on stderr, so a line can break mid-word and
+  its tail reads as a program name. Seen in a real corpus as
+  `grep ... *.ts | head`. Take only builtins from the trace. Read the other
+  exec attempts from the shell's own error lines: `<name>: command not found`
+  is a program the gate never judged, and was how the backslash-TAB bypass
+  first showed. `<path>: Operation not permitted` is an exec the sandbox
+  refused, but only when the path is an executable file, since a refused
+  write to a redirect target prints the same message.
+- **Prove each run was observed.** Run a canary invocation at start-up and
+  refuse to continue unless the stubs logged it. Also start every replay with
+  a start stub, and treat a replay without it, or a timed-out one, as a
+  finding. Otherwise a broken sandbox passes every command.
+- **An exception from the gate is not a refusal.** Count it as a finding, or a
+  gate that raises on everything passes with zero grants.
+- **Match options to one judged segment, not to the verb.** Pooling options
+  across every invocation of a verb lets an option read on one invocation
+  excuse another.
 - **Limits of stubs:**
   - Stubs print nothing, so a branch on a program's output is not explored.
   - Stubs never act on their arguments, so `find -exec`, `xargs` and `git -c`
