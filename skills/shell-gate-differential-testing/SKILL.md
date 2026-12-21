@@ -100,6 +100,10 @@ Replace `gate()` with a call into your gate that returns
 `(allowed, set_of_judged_program_names)`, or import the module and pass your
 function to `main(gate_fn)`. Exit status 1 means at least one finding.
 
+The script implements the core oracle only: allowed, and a program ran that
+was not judged. The unread-flag signal, corpus deduplication, glob seeding and
+per-policy runs described above are yours to add for your gate.
+
 ## Verification
 
 - As shipped, against the example gate:
