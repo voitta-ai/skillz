@@ -102,10 +102,10 @@ function to `main(gate_fn)`. Exit status 1 means at least one finding.
 
 The script implements the core oracle only: allowed, and a program ran that
 was not judged. The unread-flag signal, corpus deduplication, glob seeding and
-per-policy runs described above are yours to add for your gate. It also still takes
-external program names from the `sh -x` trace; the first item under Notes
-describes the stronger oracle, from the shell's own error lines, that a project
-should build.
+per-policy runs described above are yours to add for your gate. It also still
+takes external program names from the `sh -x` trace; the note "Don't trust
+`sh -x` for external programs" describes the stronger oracle, from the shell's
+own error lines, that a project should build.
 
 ## Verification
 
