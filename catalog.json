@@ -496,7 +496,7 @@
         "claude",
         "codex"
       ],
-      "summary": "A LiteLLM CustomLLM provider that is registered correctly and still never runs: litellm.completion() dispatches through an if/elif chain in which seven branches match on the BARE MODEL NAME (open_ai_chat_completion_models and six more) before the custom-provider branch, so a custom row reusing a real upstream model id is captured earlier and silently billed to that vendor's API key. Covers the collision check, the namespaced-model fix, why custom_llm_setup() is a second required call that Router needs at construction time, and the assertion that proves the handler actually ran."
+      "summary": "A LiteLLM CustomLLM provider that is registered correctly and still never runs: litellm.completion() dispatches through an if/elif chain in which seven branches match on the BARE MODEL NAME (open_ai_chat_completion_models and six more) before the custom-provider branch, so a custom row reusing a real upstream model id is captured earlier and silently billed to that vendor's API key. Covers the collision check, the namespaced-model fix, why custom_llm_setup() is a second required call that Router needs at construction time, and the assertion that proves the handler actually ran. Also: per-request accounting in a Router that mixes a custom provider with HTTP rungs (model_id is a hash, pre-call skips custom providers and cooled rungs, the sync failure hook runs in-thread before the fallback, and the first error is re-raised)."
     },
     {
       "name": "llm-vendor-waterfall",
