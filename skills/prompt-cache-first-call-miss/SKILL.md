@@ -50,18 +50,25 @@ belong to). For litellm, `usage.prompt_tokens_details.cached_tokens` holds
 the Anthropic cache read.
 
 ```python
-first, later = [0, 0], [0, 0]           # [prompt, cached]
+first, later = [0, 0], [0, 0]           # [prompt, cached], measured calls only
+unknown = [0, 0]                         # calls with no cache figure: [first, later]
 for turn in turns:                       # each turn: its calls in order
     for i, call in enumerate(turn.calls):
+        if call.cached_tokens is None:   # not reported: unknown, not a miss
+            unknown[0 if i == 0 else 1] += 1
+            continue
         t = first if i == 0 else later
         t[0] += call.prompt_tokens or 0
-        t[1] += call.cached_tokens or 0
-print("first", first, "later", later)
+        t[1] += call.cached_tokens       # an explicit 0 is a real miss
+print("first", first, "later", later, "unknown calls", unknown)
 ```
 
-A first-call share near 0 while later steps sit near 90% is this miss. Also
-record what "unknown" looks like. A subscription or non-Anthropic rung may
-report no cache figure; count that as unknown, not 0, or it dilutes both rows.
+A first-call share near 0 while later steps sit near 90% is this miss. Keep
+step indices from the whole turn when you skip a call, as above, so a later
+call is never promoted to "first". A subscription or non-Anthropic rung may
+report no cache figure; counting it as 0 would fake exactly this pattern, so
+the snippet leaves it out of both rows and counts it. If a row has no measured
+calls, its share is unknown.
 
 ## Cause
 
