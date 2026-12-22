@@ -182,7 +182,7 @@ byte, as its old diff against A. Whoever merges B can check that
 independently:
 
 ```bash
-[ "$(git diff <A-head> "$OLD" | shasum)" = "$(git diff origin/main HEAD | shasum)" ] && echo "same diff"
+[ "$(git diff <A-head> <B-old-head> | shasum)" = "$(git diff origin/main <B-new-head> | shasum)" ] && echo "same diff"
 ```
 
 Seen 2026-12-22 on a two-PR stack in a repository that requires a
