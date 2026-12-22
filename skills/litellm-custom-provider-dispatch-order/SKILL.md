@@ -257,8 +257,13 @@ So per-request accounting is exact if you keep a thread-local log:
 1. Reset it before `router.completion()`.
 2. Append a "sent" record in `log_pre_api_call` for HTTP deployments, and in
    your `CustomLLM.completion` for the custom one.
-3. Mark the latest record refused in `log_failure_event` when the error is a
-   4xx other than 408. Nothing ran, so there is nothing to bill.
+3. Mark a record refused in `log_failure_event` when the error is a 4xx
+   other than 408: nothing ran, so there is nothing to bill. Match the
+   record by `kwargs["litellm_call_id"]`, which the pre-call and failure
+   hooks share for one attempt and which differs per fallback attempt.
+   Do not mark "the latest record": litellm can fire the failure hook for a
+   deployment that failed before it was sent (no pre-call), and the latest
+   record would then be a different deployment's dial.
 4. Settle from the log, not from the chain order or the escaping error. A
    timeout, a 5xx or a reset may have been carried out, so keep its charge.
 
