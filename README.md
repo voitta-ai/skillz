@@ -364,6 +364,8 @@ environments and older Codex versions.
 | [`youtube-subtitles-as-text` plugin](./plugins/youtube-subtitles-as-text/) | plugin | Claude, Codex | Single-skill plugin: youtube-subtitles-as-text |
 | [claude-desktop-code-session-peers](./skills/claude-desktop-code-session-peers/SKILL.md) | skill | Claude, Codex | Desktop-app Code sessions as cross-session peers, and starting one with a claude://code/new deep link. Registry fields, finding the launched session, worktree cwds, GUI-session requirement |
 | [`claude-desktop-code-session-peers` plugin](./plugins/claude-desktop-code-session-peers/) | plugin | Claude, Codex | Single-skill plugin: claude-desktop-code-session-peers |
+| [container-rebuild-dependency-drift](./skills/container-rebuild-dependency-drift/SKILL.md) | skill | Claude, Codex | Ship the container image you tested, not a rebuild: unpinned deps re-resolve on rebuild (removed submodules, undeclared transitive deps like six, torch weights_only rejecting legacy checkpoints); pin or deploy by tag, and check that the deployed container was actually recreated. |
+| [`container-rebuild-dependency-drift` plugin](./plugins/container-rebuild-dependency-drift/) | plugin | Claude, Codex | Single-skill plugin: container-rebuild-dependency-drift |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries
