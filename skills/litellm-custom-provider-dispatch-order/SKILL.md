@@ -258,7 +258,11 @@ So per-request accounting is exact if you keep a thread-local log:
 2. Append a "sent" record in `log_pre_api_call` for HTTP deployments, and in
    your `CustomLLM.completion` for the custom one.
 3. Mark a record refused in `log_failure_event` when the error is a 4xx
-   other than 408: nothing ran, so there is nothing to bill. Match the
+   other than 408 from a deployment whose 4xx means the request was
+   rejected before it ran (the Anthropic API, your own custom provider's
+   pre-send refusal): nothing ran, so there is nothing to bill. A gateway
+   that can return a 4xx after forwarding upstream does not qualify; keep
+   that charge. Match the
    record by `kwargs["litellm_call_id"]`, which the pre-call and failure
    hooks share for one attempt and which differs per fallback attempt.
    Do not mark "the latest record": litellm can fire the failure hook for a
@@ -280,11 +284,20 @@ two such deployments.
   message clear of any text your own budget or dead-model rules match.
 - Store the token of the slot on the dial record. A refund goes back to the
   day it was taken, and a dial whose slot write failed is never refunded.
-- On a definite refusal (4xx, not 408), give the slot back at once, so the
-  next dial in the same request can use it. Clear the token only after the
-  refund is written; if the write fails, settlement retries it.
+- On a definite refusal (a 4xx that qualifies under step 3), give the slot
+  back at once, so the next dial in the same request can use it. Clear the
+  token only after the refund is written; if the write fails, settlement
+  retries it. Make the refund idempotent on the token: remove that token
+  from the day's taken set, or mark it refunded in the same write that
+  frees the slot, rather than decrementing a counter. A refund that
+  committed but lost its acknowledgment is then a no-op on retry, not a
+  second slot.
 - A "full" read under the lock stands even if the no-op write that follows
-  fails. Fail open only when a free slot could not be written.
+  fails. Failing open when a free slot could not be written keeps the rung
+  available, but while writes keep failing every caller sees the same free
+  slot, so the cap does not hold. For a strict cap, fail closed instead:
+  without a confirmed reservation, refuse the dial so the chain falls
+  through.
 - Check the reservation's day at dial time. A request that reserved before
   midnight and dials after it must take a slot from the new day.
 
