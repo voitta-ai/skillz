@@ -267,10 +267,26 @@ So per-request accounting is exact if you keep a thread-local log:
 4. Settle from the log, not from the chain order or the escaping error. A
    timeout, a 5xx or a reset may have been carried out, so keep its charge.
 
-Persist a charge **before** a repeat dial is sent (a Router retry of the
-same deployment), and record whether that write succeeded. Then refund only
-charges that were written. Otherwise a restart loses the dial, or a failed
-write followed by a refund erases a charge that a different dial made.
+For a quota (calls per day), gate **every** dial of the metered deployment
+before it is sent, not only the first. A Router retry after a timeout, or a
+second deployment of the same kind further down the chain, is another call.
+"Count it after, past the limit" breaks the bound as soon as the chain holds
+two such deployments.
+
+- In the custom provider, take a slot under the cap before the HTTP call.
+  With none left, raise `litellm.BadRequestError` without sending. A 400
+  from a custom provider falls through to the next deployment and does
+  **not** cool this one for other callers (checked on 1.113.3). Keep its
+  message clear of any text your own budget or dead-model rules match.
+- Store the token of the slot on the dial record. A refund goes back to the
+  day it was taken, and a dial whose slot write failed is never refunded.
+- On a definite refusal (4xx, not 408), give the slot back at once, so the
+  next dial in the same request can use it. Clear the token only after the
+  refund is written; if the write fails, settlement retries it.
+- A "full" read under the lock stands even if the no-op write that follows
+  fails. Fail open only when a free slot could not be written.
+- Check the reservation's day at dial time. A request that reserved before
+  midnight and dials after it must take a slot from the new day.
 
 The probe is short. Run it again after a litellm upgrade, because none of
 this is documented:
