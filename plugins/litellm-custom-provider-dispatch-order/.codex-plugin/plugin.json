@@ -1,6 +1,6 @@
 {
   "name": "litellm-custom-provider-dispatch-order",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A LiteLLM CustomLLM provider that is registered correctly and still never runs:",
   "author": "voitta-ai",
   "homepage": "https://github.com/voitta-ai/skillz",

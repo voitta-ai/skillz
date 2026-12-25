@@ -27,9 +27,16 @@ description: |
   captured by an earlier branch and never reaches your handler.
   Covers the two-line registration (map + `custom_llm_setup()`), the
   namespaced-model fix, the collision check, and the assertion that proves
-  the handler actually ran.
+  the handler actually ran. Also covers per-request accounting in a `Router`
+  that mixes a custom provider with HTTP rungs (budgets, quotas, billing):
+  which deployment answered, which were actually sent, and which error you
+  get back. `_hidden_params["model_id"]` is a hash rather than your
+  `model_name`; `log_pre_api_call` does not fire for a custom provider or a
+  deployment in cooldown; the sync `log_failure_event` runs in the calling
+  thread before the fallback is sent; and once every fallback fails, the
+  Router re-raises the FIRST deployment's error, not the last.
 author: Claude Code
-version: 1.0.0
+version: 1.1.0
 date: 2026-08-20
 source: https://github.com/voitta-ai/skillz
 source_file: skills/litellm-custom-provider-dispatch-order/SKILL.md
@@ -229,6 +236,88 @@ Keep this assertion in whatever offline check the project already runs. The
 collision can be reintroduced by a LiteLLM upgrade rather than by an edit, so a
 one-time manual verification is not enough.
 
+## Per-request accounting in a Router with a custom provider
+
+When a `Router` chain mixes HTTP deployments and a custom provider, and you
+meter each request (a dollar budget, a call quota for a subscription rung),
+the obvious signals are wrong. These were checked on litellm 1.113.3 with a
+real `Router`, a stub HTTP server playing an Anthropic rung (429 on demand),
+and a `CustomLLM` fallback:
+
+| Signal | What it actually is |
+| ------ | ------------------- |
+| `resp._hidden_params["model_id"]` | A hash of the deployment, not its `model_name` (`"primary"`, `"fb0"`). Comparing it with your rung names never matches. |
+| `CustomLogger.log_pre_api_call` | Fires in the **calling thread**, just before an HTTP deployment is sent. `kwargs["litellm_params"]["metadata"]["deployment"]` is the model string. It does **not** fire for a deployment the Router skips in cooldown, and it does **not** fire for a custom provider. |
+| `CustomLLM.completion` | Runs in the calling thread. It is the only place to note a custom-provider dial, and to mark it refused on its own 4xx. |
+| `CustomLogger.log_failure_event` (sync) | Fires in the **calling thread**, right after the failed deployment and **before** the fallback is sent. `kwargs["exception"]` is that deployment's error. |
+| The exception that escapes `router.completion()` after every fallback failed | The **first** deployment's error, not the last one tried. Do not use it to judge the last dial. |
+
+So per-request accounting is exact if you keep a thread-local log:
+
+1. Reset it before `router.completion()`.
+2. Append a "sent" record in `log_pre_api_call` for HTTP deployments, and in
+   your `CustomLLM.completion` for the custom one.
+3. Mark a record refused in `log_failure_event` when the error is a 4xx
+   other than 408 from a deployment whose 4xx means the request was
+   rejected before it ran (the Anthropic API, your own custom provider's
+   pre-send refusal): nothing ran, so there is nothing to bill. A gateway
+   that can return a 4xx after forwarding upstream does not qualify; keep
+   that charge. Match the
+   record by `kwargs["litellm_call_id"]`, which the pre-call and failure
+   hooks share for one attempt and which differs per fallback attempt.
+   Do not mark "the latest record": litellm can fire the failure hook for a
+   deployment that failed before it was sent (no pre-call), and the latest
+   record would then be a different deployment's dial.
+4. Settle from the log, not from the chain order or the escaping error. A
+   timeout, a 5xx or a reset may have been carried out, so keep its charge.
+
+For a quota (calls per day), gate **every** dial of the metered deployment
+before it is sent, not only the first. A Router retry after a timeout, or a
+second deployment of the same kind further down the chain, is another call.
+"Count it after, past the limit" breaks the bound as soon as the chain holds
+two such deployments.
+
+- In the custom provider, take a slot under the cap before the HTTP call.
+  With none left, raise `litellm.BadRequestError` without sending. A 400
+  from a custom provider falls through to the next deployment and does
+  **not** cool this one for other callers (checked on 1.113.3). Keep its
+  message clear of any text your own budget or dead-model rules match.
+- Store the token of the slot on the dial record. A refund goes back to the
+  day it was taken, and a dial whose slot write failed is never refunded.
+- On a definite refusal (a 4xx that qualifies under step 3), give the slot
+  back at once, so the next dial in the same request can use it. Clear the
+  token only after the refund is written; if the write fails, settlement
+  retries it. Make the refund idempotent on the token: remove that token
+  from the day's taken set, or mark it refunded in the same write that
+  frees the slot, rather than decrementing a counter. A refund that
+  committed but lost its acknowledgment is then a no-op on retry, not a
+  second slot.
+- A "full" read under the lock stands even if the no-op write that follows
+  fails. Failing open when a free slot could not be written keeps the rung
+  available, but while writes keep failing every caller sees the same free
+  slot, so the cap does not hold. For a strict cap, fail closed instead:
+  without a confirmed reservation, refuse the dial so the chain falls
+  through.
+- Check the reservation's day at dial time. A request that reserved before
+  midnight and dials after it must take a slot from the new day.
+
+The probe is short. Run it again after a litellm upgrade, because none of
+this is documented:
+
+```python
+seen = []
+class Probe(CustomLogger):
+    def log_pre_api_call(self, model, messages, kwargs):
+        seen.append(("pre", threading.get_ident()))
+    def log_failure_event(self, kwargs, resp, start, end):
+        seen.append(("fail", threading.get_ident()))
+litellm.callbacks = [Probe()]
+# Router: primary = HTTP rung against a local stub that answers 429,
+# fb0 = your CustomLLM; fallbacks=[{"primary": ["fb0"]}], cooldown_time=60.
+# Call twice and print `seen` with t == threading.get_ident(): the first
+# call shows pre, fail, custom, all in-thread; the second shows only custom.
+```
+
 ## Symptom-to-cause table
 
 | Symptom | Cause |
@@ -238,6 +327,9 @@ one-time manual verification is not enough.
 | `LLM Provider NOT provided` at `Router(...)` construction | `custom_llm_setup()` not called |
 | Worked for months, broke after a dependency bump | the model id was added to a built-in list |
 | `get_llm_provider()` right, dispatch wrong | resolution and dispatch are separate steps |
+| Answering rung never matches your rung names | `_hidden_params["model_id"]` is a hash |
+| Custom-provider dials missing from a pre-call log | `log_pre_api_call` skips custom providers |
+| A 4xx refund lands on the wrong dial after fallbacks | the Router re-raises the first error |
 
 ## Applies to
 
