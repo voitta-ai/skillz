@@ -210,6 +210,8 @@ environments and older Codex versions.
 | [`litellm-custom-provider-dispatch-order` plugin](./plugins/litellm-custom-provider-dispatch-order/) | plugin | Claude, Codex | Single-skill plugin: litellm-custom-provider-dispatch-order |
 | [llm-vendor-waterfall](./skills/llm-vendor-waterfall/SKILL.md) | skill | Claude, Codex | Serve one LLM call from an ordered list of vendors so a rate limit, a dead key, or an out-of-credits account fails over instead of failing the request |
 | [`llm-vendor-waterfall` plugin](./plugins/llm-vendor-waterfall/) | plugin | Claude, Codex | Single-skill plugin: llm-vendor-waterfall |
+| [prompt-cache-first-call-miss](./skills/prompt-cache-first-call-miss/SKILL.md) | skill | Claude, Codex | Find and fix the prompt-cache miss on the first model call of every agent turn, which aggregate cache figures hide |
+| [`prompt-cache-first-call-miss` plugin](./plugins/prompt-cache-first-call-miss/) | plugin | Claude, Codex | Single-skill plugin: prompt-cache-first-call-miss |
 | [`macos-sparkle-update-quarantine-relaunch` plugin](./plugins/macos-sparkle-update-quarantine-relaunch/) | plugin | Claude, Codex | Single-skill plugin: macos-sparkle-update-quarantine-relaunch |
 | [`mcp-language-server-orphan-fd-exhaustion` plugin](./plugins/mcp-language-server-orphan-fd-exhaustion/) | plugin | Claude, Codex | Single-skill plugin: mcp-language-server-orphan-fd-exhaustion |
 | [openclaw-model-cascade-debugging](./skills/openclaw-model-cascade-debugging/SKILL.md) | skill | Claude, Codex | Diagnose OpenClaw model-cascade failures (gateway process up but every run FailoverErrors because all providers are down), build a free OpenRouter fallback basket to survive |

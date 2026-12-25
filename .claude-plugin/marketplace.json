@@ -830,6 +830,11 @@
       "name": "claude-desktop-code-session-peers",
       "source": "./plugins/claude-desktop-code-session-peers/",
       "description": "Single-skill plugin: claude-desktop-code-session-peers."
+    },
+    {
+      "name": "prompt-cache-first-call-miss",
+      "source": "./plugins/prompt-cache-first-call-miss/",
+      "description": "Single-skill plugin: prompt-cache-first-call-miss."
     }
   ]
 }

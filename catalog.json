@@ -1560,6 +1560,18 @@
         "codex"
       ],
       "summary": "Claude desktop-app Code sessions are cross-session peers: each writes ~/.claude/sessions/<pid>.json with entrypoint \"claude-desktop\" and a messaging socket, but only after its first message. Start one from outside the app with open 'claude://code/new?q=<prompt>&folder=<path>', find it by a new registry file (entrypoint, startedAt, cwd prefix, since the app picks the name and may use a worktree), and call open from the user's GUI login session."
+    },
+    {
+      "name": "prompt-cache-first-call-miss",
+      "path": "skills/prompt-cache-first-call-miss/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "An agent loop's prompt cache can look healthy (75-90% cached) while the first model call of every turn reads nothing: per-turn text (date, asker, thread) at the top of or inside the marked system prompt breaks the cross-turn prefix. Diagnose by splitting cached share by step index, fix by splitting the system prompt into a stable and a per-turn message and marking by index (litellm's role injection point marks both), and check the wire shape offline with a stub server.",
+      "files": [
+        "scripts/capture_request.py"
+      ]
     }
   ],
   "collections": [
@@ -1757,7 +1769,8 @@
         "gmail-split-delivery-unrecognized-route",
         "prior-art-before-building",
         "youtube-subtitles-as-text",
-        "claude-desktop-code-session-peers"
+        "claude-desktop-code-session-peers",
+        "prompt-cache-first-call-miss"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -3898,6 +3911,19 @@
         "claude-desktop-code-session-peers"
       ],
       "summary": "Single-skill plugin: claude-desktop-code-session-peers."
+    },
+    {
+      "name": "prompt-cache-first-call-miss",
+      "claude_manifest": "plugins/prompt-cache-first-call-miss/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/prompt-cache-first-call-miss/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "prompt-cache-first-call-miss"
+      ],
+      "summary": "Single-skill plugin: prompt-cache-first-call-miss."
     }
   ],
   "defaults": {
