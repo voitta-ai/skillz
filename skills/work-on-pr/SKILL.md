@@ -3,8 +3,8 @@ name: work-on-pr
 description: |
   Iteratively work on a GitHub pull request as the author. Watch for new review comments, issue comments, and inline threads; if nothing new exists yet, wait and re-check instead of exiting. For each actionable item, implement the fix in the PR worktree, run relevant tests, commit and push, reply with a summary and commit SHA, then re-request review from the reviewer. Continue until the PR is approved, merged or closed, or the user stops the loop. Also accepts an issue reference instead of a PR: in that case the skill creates the PR (if absent), guarantees the PR body contains `Closes #<issue>`, and then enters the watch loop. A bare problem statement works too — the skill opens the issue first, then takes the issue path. Optionally drives its own reviewer by running `codex-adversarial-pr-review` on the PR each round, so the loop closes without a second human. Use when you want the agent to own the start-PR or address-test-push-reply-wait cycle across multiple review rounds rather than handling a single review comment.
 author: Claude Code
-version: 1.16.0
-date: 2026-12-07
+version: 1.17.0
+date: 2026-12-25
 source: https://github.com/voitta-ai/skillz
 source_file: skills/work-on-pr/SKILL.md
 ---
@@ -516,6 +516,34 @@ command (see "Hosts that cannot self-schedule").
       driving the PR.** Running both produces two rounds of feedback
       on the same diff and the author side cannot tell which one it is
       waiting on.
+
+   f. **Bound the loop.** A self-review loop with no stopping rule
+      does not converge on its own: one PR ran 60 Codex rounds and was
+      closed, because each fix gave the reviewer new code to attack.
+      Four rules, the same cap `review-pr-loop` step 8 uses:
+      - **Write the guarantee before round 1.** Put in the PR body
+        what the change promises, and the cases it leaves out of
+        scope. Pass both as `--focus` every round, together with
+        your replies to the earlier rounds (see "When nothing
+        survives judging" in `codex-adversarial-pr-review`). Without
+        them each round judges the diff against a stricter standard
+        of its own choosing.
+      - **Block on real impact.** A finding blocks only when it breaks
+        the written guarantee on an input that occurs in practice:
+        disclosure, unsafe execution, or a result that is commonly
+        wrong. That a failing configuration can be constructed does
+        not by itself block. Reply to such a finding with the reason
+        and leave it.
+      - **Two rounds on your own fixes means the design is wrong.**
+        When two rounds running find their blocking issue in code
+        that an earlier round's fix added, stop patching. Reconsider
+        the design, and tell the user before the next round.
+      - **Stop after three rounds.** When the third round still has a
+        blocking finding, do not run a fourth on your own. Give the
+        user each open finding with its evidence, the code that no
+        round has reviewed yet (the last fix), and the options:
+        merge with a follow-up issue per open finding, one more
+        round, or redesign.
 
 8. **Escalate to the user** when:
    - A reviewer asked for a scope change you cannot interpret without
