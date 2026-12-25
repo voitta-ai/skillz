@@ -1,0 +1,17 @@
+{
+  "name": "container-rebuild-dependency-drift",
+  "version": "1.0.0",
+  "description": "Ship the container image you tested, not a rebuild: unpinned deps re-resolve on rebuild (removed submodules, undeclared transitive deps like six, torch weights_only rejecting legacy checkpoints); pin or deploy by tag, and check that the deployed container was actually recreated.",
+  "author": "voitta-ai",
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "keywords": [
+    "claude",
+    "codex",
+    "docker",
+    "dependencies",
+    "deploy"
+  ],
+  "skills": "./skills/"
+}
