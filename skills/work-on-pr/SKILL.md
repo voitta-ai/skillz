@@ -528,18 +528,25 @@ command (see "Hosts that cannot self-schedule").
         survives judging" in `codex-adversarial-pr-review`). Without
         them each round judges the diff against a stricter standard
         of its own choosing.
-      - **Block on real impact.** A finding blocks only when it breaks
-        the written guarantee on an input that occurs in practice:
-        disclosure, unsafe execution, or a result that is commonly
-        wrong. That a failing configuration can be constructed does
+      - **Block on real impact.** A finding blocks only when, on an
+        input that occurs in practice, it breaks the written guarantee
+        or regresses behavior that worked before the PR: disclosure,
+        unsafe execution, data loss, or a result that is commonly
+        wrong. The guarantee scopes what the PR must newly do; it does
+        not excuse breaking what already worked. That a failing configuration can be constructed does
         not by itself block. Reply to such a finding with the reason
         and leave it.
       - **Two rounds on your own fixes means the design is wrong.**
         When two rounds running find their blocking issue in code
         that an earlier round's fix added, stop patching. Reconsider
         the design, and tell the user before the next round.
-      - **Stop after three rounds.** When the third round still has a
-        blocking finding, do not run a fourth on your own. Give the
+      - **Stop after three rounds.** A round is one review posted on
+        the PR; count the reviews whose body carries the
+        `<!-- codex-adversarial-review sha=... -->` marker, so a
+        resumed loop gets the same count, and a step 7d retry that
+        posted nothing does not count. Check the count before step 7a.
+        When the third round still has a blocking finding, do not run
+        a fourth unless the user says to. Give the
         user each open finding with its evidence, the code that no
         round has reviewed yet (the last fix), and the options:
         merge with a follow-up issue per open finding, one more
