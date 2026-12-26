@@ -515,6 +515,13 @@ function diffInPrompt(diffText) {
 // file the PR changes (a deleted one counts), or a regular file inside the checkout. The second half
 // keeps the review whose only finding is on a file the PR does not change, such as a caller that the
 // change breaks.
+//
+// Whatever its verdict and findings, an answer is no review when its summary announces the work ("Now
+// I'll open each target file") or says that it was blocked: the findings were then written before the
+// code was read, and an "approve" approves nothing. Of 1,212 saved answers that were an "approve" or had
+// a finding, 12 match, and each of the 12 is such an answer.
+const UNFINISHED = /\b(?:I['\u2019]ll|I will(?! not\b)|let me|I['\u2019]m going to|I am going to)\b|^\W*blocked by\b/i;
+
 function isReview(result, changed, repoDir) {
   const findings = Array.isArray(result.findings) ? result.findings : [];
   const grounded = findings.filter((f) => {
@@ -522,7 +529,7 @@ function isReview(result, changed, repoDir) {
     const retval = rel !== null && (changed.has(rel) || isRegularFile(path.join(repoDir, rel)));
     return retval;
   }).length;
-  const retval = result.verdict === "approve" || grounded > 0;
+  const retval = !UNFINISHED.test(result.summary || "") && (result.verdict === "approve" || grounded > 0);
   return retval;
 }
 
@@ -560,7 +567,13 @@ function selfCheck() {
     [true, { verdict: "needs-attention", findings: [{ file: "old.txt" }] }],
     [true, { verdict: "needs-attention", findings: [{ file: here }] }],
     [true, { verdict: "needs-attention", findings: [{ file: self }] }],
-    [true, { verdict: "approve", findings: [] }]
+    [true, { verdict: "approve", findings: [] }],
+    [true, { verdict: "approve", findings: [], summary: "No ship-blockers remain. I could not produce an input that breaks it." }],
+    [false, { verdict: "approve", findings: [], summary: "Now I\u2019ll open each target file with line numbers." }],
+    [false, { verdict: "approve", findings: [], summary: "Blocked by read-only environment that disallows file access." }],
+    [false, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Diff opened. Next I'll scan the changes." }],
+    [true, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Do not ship. The retry is blocked by a lock." }],
+    [true, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Block. I will not approve this." }]
   ];
   const bad = cases.filter(([want, result]) => isReview(result, changed, repoDir) !== want).map((c) => JSON.stringify(c));
   let count = cases.length;
@@ -713,7 +726,8 @@ function main() {
       result = candidate;
     } else {
       process.stderr.write(
-        `note: attempt ${attempt} returned "${candidate.verdict}" with ${count} finding(s), none on a real file: not a review\n`
+        `note: attempt ${attempt} returned "${candidate.verdict}" with ${count} finding(s), none on a real file, ` +
+          "or with a summary that only announces the work: not a review\n"
       );
     }
   }

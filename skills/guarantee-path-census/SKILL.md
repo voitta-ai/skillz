@@ -12,7 +12,9 @@ description: |
   rule is enforced where the decision is MADE but the decision is then
   CARRIED - stored on a record, merged into a payload, read by a daemon,
   acted on by a click minutes or days later, (4) you are about to say a
-  guarantee is done because the streaming path honours it. Supplies the
+  guarantee is done because the streaming path honours it, (5) the rule is
+  about delivery - "nothing is lost silently", "everyone is told" - and the
+  code retries, then gives up. Supplies the
   five paths that recur, the six construction rules that came out of
   fixing them (decide on identity not on a threshold; the restrictive
   decision wins; carry the decision where nothing else writes; require a
@@ -20,8 +22,8 @@ description: |
   it; a second reader of a config must mirror the first reader's parser),
   and how to judge which findings in this family are real.
 author: Claude Code
-version: 1.0.0
-date: 2026-12-01
+version: 1.1.0
+date: 2026-12-25
 source: https://github.com/voitta-ai/skillz
 source_file: skills/guarantee-path-census/SKILL.md
 ---
@@ -148,6 +150,35 @@ Each fix adds a path. After fixing the deferred path, the deferred path's
 created or exposed by the previous round's fix. Expect the round count to
 exceed your estimate, and stop only on a round that finds nothing new.
 
+### 4. For a delivery guarantee, list the exits
+
+"Nothing is lost silently" is not broken by a path around the rule. It is broken
+where the code stops trying. Ask of each exit: *what does the person see after
+this one, and does that message depend on the thing that just failed?*
+
+Measured on voitta-ai/shmobster#689. The deliverable: an approval request that
+is open when the process restarts gets a fresh card, or a line that says it is
+lost. Three rounds of adversarial review led to two changes, and to none of the
+three leaks below. All three were at an exit:
+
+| Exit | What leaked |
+|---|---|
+| **Gave up** after 15 minutes of failed posts | the request was withdrawn, and "it was withdrawn" was posted once, into the same outage. After the recovery: nothing |
+| **Rejected** outright, no retry | the new card was the old one plus one line, which took it over the size limit. The notice named the new id, which nobody had seen, and not what was lost |
+| **Could not find out**, taken for a "no" | the check whether the group is private could not be read, so the post was withheld. A withheld card was dropped without a word, as if the group were known to be open |
+
+What to build:
+
+- **The notice gets a queue of its own**, saved like the thing it is about, and
+  retried for much longer (hours, not minutes). The final give-up is a log line.
+- **Say what was lost in terms the reader has seen**: the old id, and the content.
+- **Walk the rejected exit and the failed exit separately.** A copy with one more
+  line in it can be rejected where the original was not.
+- **"Could not find out" is an answer of its own.** Keep the item and try again.
+  Drop it only on a known "no". If the caller has to ask the check a second time
+  for the reason, "fine now" also means keep: that answer is about another moment.
+- **Check expiry before each retry**, not only once at the start.
+
 ## Verification
 
 - For every path you named, write the check that **fails before the fix and
@@ -161,6 +192,11 @@ exceed your estimate, and stop only on a round that finds nothing new.
   the record was stored, so the re-run skipped it. A wrong instruction costs more
   than no instruction: the operator spends the round trip before disbelieving it,
   and trusts the next message less.
+
+- For a delivery guarantee, count what the person has received **after the
+  recovery**, not what was sent during the outage. Then read the log to see that
+  the run took the exit you meant: one scenario here passed on the broken code
+  because other traffic had used up the simulated failures.
 
 ## Example
 
@@ -206,6 +242,7 @@ never have reached it.
 ## References
 
 - voitta-ai/agents#165 and #161 - the PR and issue the eight defects came from.
+- voitta-ai/shmobster#689 and #589 - the PR and issue behind the list of exits.
 - `codex-adversarial-pr-review` - the reviewer that found them, and its own
   guidance on judging findings before posting them.
 - `a-guarantee-in-a-pr-body-is-not-a-guard` (memory, same family) - the prior

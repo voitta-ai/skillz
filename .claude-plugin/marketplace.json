@@ -835,6 +835,11 @@
       "name": "claude-desktop-code-session-peers",
       "source": "./plugins/claude-desktop-code-session-peers/",
       "description": "Single-skill plugin: claude-desktop-code-session-peers."
+    },
+    {
+      "name": "container-rebuild-dependency-drift",
+      "source": "./plugins/container-rebuild-dependency-drift/",
+      "description": "Single-skill plugin: container-rebuild-dependency-drift."
     }
   ]
 }
