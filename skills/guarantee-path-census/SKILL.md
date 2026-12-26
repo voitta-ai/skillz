@@ -14,16 +14,18 @@ description: |
   acted on by a click minutes or days later, (4) you are about to say a
   guarantee is done because the streaming path honours it, (5) the rule is
   about delivery - "nothing is lost silently", "everyone is told" - and the
-  code retries, then gives up. Supplies the
-  five paths that recur, the six construction rules that came out of
+  code retries, then gives up, (6) the check goes by a name or label and the
+  guarded read or send by a stored id. Supplies the
+  five paths that recur, the seven construction rules that came out of
   fixing them (decide on identity not on a threshold; the restrictive
   decision wins; carry the decision where nothing else writes; require a
   grant, never the absence of a refusal; re-read policy rather than cache
-  it; a second reader of a config must mirror the first reader's parser),
-  and how to judge which findings in this family are real.
+  it; a second reader of a config must mirror the first reader's parser;
+  check and act by the same key), and how to judge which findings in this
+  family are real.
 author: Claude Code
-version: 1.1.0
-date: 2026-12-25
+version: 1.2.0
+date: 2026-12-26
 source: https://github.com/voitta-ai/skillz
 source_file: skills/guarantee-path-census/SKILL.md
 ---
@@ -108,10 +110,10 @@ For each path, ask the two questions that actually find the hole: *what reads
 the decision here, and could it have been written by something other than the
 decider?*
 
-### 2. Six construction rules
+### 2. Seven construction rules
 
-These came out of fixing the eight above. They are what to build, and what to
-check for in review:
+Six came out of fixing the eight above, the seventh out of a later change. They
+are what to build, and what to check for in review:
 
 - **Decide on identity, not on a threshold.** Defect 1: the veto asked a
   function that tested score *and* source, so a restricted source's item scoring
@@ -142,6 +144,30 @@ check for in review:
   shape was honoured by the sweep and invisible to the checker. Write the second
   reader against the first reader's code, not against the documentation, and
   copy its precedence rules.
+- **Check and act by the same key, resolved at the same moment.** Measured on
+  voitta-ai/shmobster#699. What is said in one chat group may be shown in another
+  conversation only while that group is private. The privacy check went by the
+  group's label in a config file; the read went by the group's id, remembered from
+  an earlier message. The operator gives the label to another group, and the check
+  asks about the new group while the read returns the old group's words, although
+  the old group may be public by then. Each half was correct. The same hole came
+  back three times after the first fix:
+  - The first form: the remembered id outlived the label's move. A fingerprint of
+    who is in the group was stored with the id, to notice the move.
+  - **Twins:** two groups with the same people have the same fingerprint.
+  - **An event older than the move:** a message that had waited in a queue was
+    handled after it, and brought the old id back together with the new
+    fingerprint.
+  - **A replayed answer:** a send whose answer was lost was repeated under the same
+    idempotency key, and the API gave back the answer from before the move.
+
+  What closes it, best first: the check returns the id that the read then uses; or
+  the id comes only from an operation that resolved the name at that moment (a new
+  send does; a received event does not, nor does the stored answer to a repeated
+  key), and one id stands under one name only. An unknown fingerprint matches
+  nothing: two failed reads are equal. If a case stays open, name it in the code.
+  And if the remembered id needs a third fix, stop patching it: ask for the first
+  way, even when that means one field more from another service.
 
 ### 3. Then re-review the fix itself
 
@@ -193,6 +219,11 @@ What to build:
   than no instruction: the operator spends the round trip before disbelieving it,
   and trusts the next message less.
 
+- Where a check and a read go by different keys, move the name from one target to
+  the other, change nothing else, and ask for the old content. Do it four times:
+  with nothing new since the move, with the same people in both, with a message
+  queued before the move and handled after it, and with a request repeated under its
+  idempotency key across the move.
 - For a delivery guarantee, count what the person has received **after the
   recovery**, not what was sent during the outage. Then read the log to see that
   the run took the exit you meant: one scenario here passed on the broken code
@@ -243,6 +274,9 @@ never have reached it.
 
 - voitta-ai/agents#165 and #161 - the PR and issue the eight defects came from.
 - voitta-ai/shmobster#689 and #589 - the PR and issue behind the list of exits.
+- voitta-ai/shmobster#699 and #636 - the PR and issue behind the rule on keys. The
+  first form, the twins and the replayed answer were review findings, the older event
+  was found while fixing them; each was reproduced before its fix.
 - `codex-adversarial-pr-review` - the reviewer that found them, and its own
   guidance on judging findings before posting them.
 - `a-guarantee-in-a-pr-body-is-not-a-guard` (memory, same family) - the prior
