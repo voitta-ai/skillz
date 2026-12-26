@@ -22,7 +22,7 @@ description: |
   pre-open-source-credential-audit; for hunting the copies a secret already
   scattered across local disk see agent-credential-leak-surfaces.
 author: Claude Code
-version: 1.2.0
+version: 1.2.1
 date: 2026-12-26
 ---
 
@@ -256,7 +256,7 @@ they escape:
 | PHP, macOS `plutil` | `/`, as `\/` |
 | Go | `&` `<` `>`, as `\u0026` and so on |
 | Gson (from its docs) | those, `=` and `'` |
-| .NET `System.Text.Json` (from its docs) | those, `'` and `+` |
+| .NET `System.Text.Json` (from its docs) | those, `'`, `+`, and non-ASCII letters, as `\uXXXX` |
 
 Base64 holds `/`, `+` and `=`, so an ordinary vendor key is affected, not only an
 odd password. JSON inside JSON, such as a tool argument that is a document,
