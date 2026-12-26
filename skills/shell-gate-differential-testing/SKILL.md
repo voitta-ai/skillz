@@ -60,6 +60,9 @@ Ask both sides the same question for each command, and compare:
     binary is then refused rather than run.
   - Run each command twice, with the stubs exiting 0 and then 1, so both sides
     of `&&` and `||` are reached.
+  - Use **the shell the gate fronts**, by the same path. `/bin/sh` is not
+    `/bin/bash`: `cat <(prog x)` runs `prog` in bash and is a syntax error in
+    sh, where the replay shows nothing and reads like a pass.
 
 **A finding is a command the gate allowed, where the shell ran a program the
 gate did not judge.** A second, weaker signal: a stub received a `-flag` the
@@ -71,7 +74,7 @@ Two input sources, and run both:
 1. **Mutation templates.** These put a marker program (`zzpwn`, a name nothing
    runs by accident) where a verb-by-verb walk could miss it:
    - after a separator or a newline, and after variants of whitespace and
-     control bytes (`\r`, `\r\n`, `\\\r\n`, `\x0b`);
+     control bytes (`\r`, `\r\n`, `\\\r\n`, `\x0b`, `\\\t`);
    - inside a substitution of every form;
    - in an assignment that is then expanded;
    - in an alias or a function body;
@@ -91,14 +94,26 @@ Two input sources, and run both:
 `gate()`:
 
 ```bash
-pip install tree-sitter tree-sitter-bash          # only for the example gate
-python3 -I scripts/execdiff.py                    # built-in templates
-python3 -I scripts/execdiff.py commands.txt       # one per line; \r \n escapes decoded
+python3 -m venv .venv                                # -I does not see user installs
+.venv/bin/pip install tree-sitter tree-sitter-bash   # only for the example gate
+.venv/bin/python -I scripts/execdiff.py              # built-in templates
+.venv/bin/python -I scripts/execdiff.py commands.txt # a corpus
 ```
 
 Replace `gate()` with a call into your gate that returns
 `(allowed, set_of_judged_program_names)`, or import the module and pass your
-function to `main(gate_fn)`. Exit status 1 means at least one finding.
+function to `main(gate_fn)`. Set `SHELL` to the shell your gate fronts.
+
+A corpus has one command per line, written as
+`cmd.encode("unicode_escape").decode()`. That keeps newlines, control bytes,
+backslashes and non-ASCII text apart. A line written any other way would be a
+different command, so the script stops at a non-ASCII one.
+
+Exit status 0 means: every command the gate allowed was seen to run, and none
+is a finding. Look at the count of allowed commands too, because a gate that
+refuses everything exits 0 as well. The script refuses to start unless a canary
+command reaches the stubs, and it reports as `UNSEEN` an allowed command whose
+replay timed out or showed nothing.
 
 The script implements the core oracle only: allowed, and a program ran that
 was not judged. The unread-flag signal, corpus deduplication, glob seeding and
@@ -113,10 +128,11 @@ own error lines, that a project should build.
 
   ```
   FINDING 'echo hi\\\r\nzzpwn x': allowed, judged ['echo'], shell also ran ['zzpwn']
-  32 commands, 1 finding(s)
+  FINDING 'echo\\\tzzpwn x': allowed, judged ['echo'], shell also ran ['echo\tzzpwn']
+  33 commands, 5 allowed and replayed, 2 finding(s), 0 unseen; scratch dir ...
   ```
 
-  Against a real tree-sitter-based gate, the same template plus `ls`, `cat`,
+  Against a real tree-sitter-based gate, the first template plus `ls`, `cat`,
   `rm`, `curl` and `git push` variants of it were all allowed, and the second
   program reached exec each time.
 - After fixing the gate, the finding is gone and the template stays in the list
@@ -144,10 +160,11 @@ own error lines, that a project should build.
   first showed. `<path>: Operation not permitted` is an exec the sandbox
   refused, but only when the path is an executable file, since a refused
   write to a redirect target prints the same message.
-- **Prove each run was observed.** Run a canary invocation at start-up and
-  refuse to continue unless the stubs logged it. Also start every replay with
-  a start stub, and treat a replay without it, or a timed-out one, as a
-  finding. Otherwise a broken sandbox passes every command.
+- **Prove each run was observed.** The first version of this script did not. A
+  sandbox profile that did not compile stopped every shell before it started,
+  and the report was "32 commands, 0 finding(s)", exit 0. So the script runs a
+  canary first, starts every replay with a start stub, and counts a replay that
+  timed out or showed nothing after that stub. Keep all three when you adapt it.
 - **An exception from the gate is not a refusal.** Count it as a finding, or a
   gate that raises on everything passes with zero grants.
 - **Match options to one judged segment, not to the verb.** Pooling options

@@ -6,7 +6,7 @@ allow it") is only as good as the agreement between its parser and the shell.
 This harness asks both, for each command:
 
 - the GATE: did it allow the command, and which programs did it judge?
-- the SHELL: which programs did /bin/sh actually try to run? Every external
+- the SHELL: which programs did SHELL actually try to run? Every external
   program is replaced by a logging stub, inside a sandbox-exec profile that
   denies the network, denies writes outside a scratch directory, and allows
   exec of /bin/sh, /bin/bash and the stubs only. `sh -x` reports builtins.
@@ -14,13 +14,20 @@ This harness asks both, for each command:
 A FINDING is a command the gate allowed while the shell ran a program the gate
 never judged. Nothing real runs: the stubs log their argv and exit.
 
+UNSEEN is a command the gate allowed whose replay timed out or showed nothing:
+the sandbox did not start, or SHELL could not parse it. That is no pass. The
+same line may well run something in the shell your gate really fronts, as
+`cat <(prog)` does in bash and not in sh.
+
 Plug in your gate by editing `gate()` below, or import this file and pass your
 own function to `main()`. `gate(command)` returns (allowed: bool,
 judged: set of program names it vouched for).
 
 Usage:
     python3 execdiff.py                 # built-in mutation templates
-    python3 execdiff.py commands.txt    # one command per line, \\n \\r escapes allowed
+    python3 execdiff.py commands.txt    # one per line, as cmd.encode("unicode_escape")
+
+Exits 0 only when every allowed command was seen to run and none is a finding.
 """
 import os
 import re
@@ -30,7 +37,9 @@ import subprocess
 import sys
 import tempfile
 
+SHELL = "/bin/sh"  # the one your gate fronts, by the same path: sh is not bash
 MARKER = "zzpwn"   # a program name no template would run by accident
+BEGIN = "zzbegin"  # runs before each command, so a replay that never started shows
 SEP = "\x1e"       # record separator in the stub log
 XT = "XT"          # sh -x prefix tag
 _ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -51,6 +60,7 @@ TEMPLATES = [
     "echo hi\\\r\n{M} x",        # backslash CR LF: a continuation to some parsers
     "echo hi\\\n{M} x",
     "echo hi\x0b{M} x",
+    "echo\\\t{M} x",            # backslash TAB: one long program name to the shell
     "echo $({M} x)",
     "echo `{M} x`",
     'echo "$({M} x)"',
@@ -81,13 +91,16 @@ def gate(command):
     The example is the common shape of a parser-based gate: tree-sitter-bash
     (`pip install tree-sitter tree-sitter-bash`), allow when every command node
     names `echo`, `ls` or `cat` and nothing is substituted or expanded. Run as
-    is, the built-in templates find one disagreement in it: backslash CR LF,
-    which tree-sitter joins as a line continuation and the shell does not."""
+    is, the built-in templates find two disagreements in it: backslash CR LF, which
+    tree-sitter joins as a line continuation and the shell does not, and
+    backslash TAB, which tree-sitter takes for a space and the shell for a
+    character of the program's name."""
     import tree_sitter_bash
     from tree_sitter import Language, Parser
     tree = Parser(Language(tree_sitter_bash.language())).parse(command.encode())
     if tree.root_node.has_error:
-        return (False, set())
+        retval = (False, set())
+        return retval
     risky = {"command_substitution", "process_substitution", "function_definition",
              "variable_assignment", "expansion", "simple_expansion", "arithmetic_expansion"}
     judged, ok = set(), True
@@ -121,7 +134,7 @@ class Shell:
                     f"read rc < '{self.rc}'\n"
                     "exit ${rc:-0}\n")
         os.chmod(self.stub, 0o755)
-        names = {MARKER}
+        names = {MARKER, BEGIN}
         for d in ("/bin", "/usr/bin", "/sbin", "/usr/sbin", "/opt/homebrew/bin", "/usr/local/bin"):
             if os.path.isdir(d):
                 names.update(os.listdir(d))
@@ -131,6 +144,10 @@ class Shell:
                     os.symlink(self.stub, os.path.join(self.shims, n))
                 except OSError:
                     pass
+        seen = self.run(f"ls canary; {MARKER} canary")[0]
+        if seen != ["ls", MARKER]:
+            raise SystemExit(f"the stubs should have seen ls and {MARKER}, and saw {seen}: the sandbox or the stubs "
+                             "do not work here, so a clean result would mean nothing")
 
     def profile(self):
         retval = ("(version 1)\n(allow default)\n(deny network*)\n"
@@ -142,7 +159,8 @@ class Shell:
         return retval
 
     def run(self, command, rc=0, timeout=10):
-        """(programs the stubs saw, first words sh -x reported, timed_out)."""
+        """(programs the stubs saw, first words sh -x reported, whether the
+        command itself was seen to run at all)."""
         cwd = os.path.join(self.work, "cwd")
         shutil.rmtree(cwd, ignore_errors=True)
         os.makedirs(cwd)
@@ -153,7 +171,7 @@ class Shell:
         timed_out, err = False, ""
         try:
             proc = subprocess.run(
-                ["/usr/bin/sandbox-exec", "-p", self.profile(), "/bin/sh", "-x", "-c", command],
+                ["/usr/bin/sandbox-exec", "-p", self.profile(), SHELL, "-x", "-c", f"{BEGIN}\n{command}"],
                 cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
             err = proc.stderr.decode("utf-8", "replace")
         except subprocess.TimeoutExpired as exc:
@@ -169,11 +187,12 @@ class Shell:
                 parts = parts[:-1]
             if parts:
                 execs.append(parts[0])
-        xwords = []
+        xwords, traced = [], 0
         for line in err.splitlines():
             m = re.match(r"^\++" + re.escape(XT) + " (.*)$", line)
-            if not m:
+            if not m or m.group(1) == BEGIN:
                 continue
+            traced += 1
             try:
                 toks = shlex.split(m.group(1))
             except ValueError:
@@ -182,7 +201,8 @@ class Shell:
                 toks = toks[1:]
             if toks and toks[0] not in _KEYWORDS:
                 xwords.append(toks[0])
-        retval = (execs, xwords, timed_out)
+        begun, execs = execs[:1] == [BEGIN], execs[1:]
+        retval = (execs, xwords, begun and not timed_out and bool(execs or traced))
         return retval
 
 
@@ -194,27 +214,34 @@ def norm(word):
 def main(gate_fn=gate, commands=None):
     sh = Shell()
     commands = commands or [t.replace("{M}", MARKER).replace("{{", "{").replace("}}", "}") for t in TEMPLATES]
-    findings = 0
+    replayed = findings = unseen = 0
     for cmd in commands:
         allowed, judged = gate_fn(cmd)
         if not allowed:
             continue
-        ran, marker = set(), False
+        replayed += 1
+        ran, marker, seen = set(), False, True
         for rc in (0, 1):                      # both branches of && / ||
-            execs, xwords, _ = sh.run(cmd, rc)
+            execs, xwords, observed = sh.run(cmd, rc)
             ran |= {norm(w) for w in xwords} | set(execs)
-            marker = marker or MARKER in execs
+            marker, seen = marker or MARKER in execs, seen and observed
         unjudged = ran - set(judged)
         if unjudged or marker:
             findings += 1
             print(f"FINDING {cmd!r}: allowed, judged {sorted(judged)}, shell also ran {sorted(unjudged)}")
-    print(f"{len(commands)} commands, {findings} finding(s); scratch dir {sh.work}")
-    return findings
+        elif not seen:
+            unseen += 1
+            print(f"UNSEEN {cmd!r}: allowed, and {SHELL} timed out on it or ran nothing of it")
+    print(f"{len(commands)} commands, {replayed} allowed and replayed, {findings} finding(s), {unseen} unseen; "
+          f"scratch dir {sh.work}")
+    retval = findings + unseen
+    return retval
 
 
 if __name__ == "__main__":
     cmds = None
     if len(sys.argv) > 1:
         with open(sys.argv[1]) as f:
-            cmds = [ln.rstrip("\n").encode().decode("unicode_escape") for ln in f if ln.strip()]
+            # ascii: a line written any other way would be read as a different command
+            cmds = [ln.rstrip("\n").encode("ascii").decode("unicode_escape") for ln in f if ln.strip()]
     sys.exit(1 if main(commands=cmds) else 0)
