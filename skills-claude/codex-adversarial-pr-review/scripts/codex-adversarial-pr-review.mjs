@@ -520,7 +520,16 @@ function diffInPrompt(diffText) {
 // I'll open each target file") or says that it was blocked: the findings were then written before the
 // code was read, and an "approve" approves nothing. Of 1,212 saved answers that were an "approve" or had
 // a finding, 12 match, and each of the 12 is such an answer.
-const UNFINISHED = /\b(?:I['\u2019]ll|I will(?! not\b)|let me|I['\u2019]m going to|I am going to)\b|^\W*blocked by\b/i;
+//
+// Many announce it without an "I". The summary opens with the verb ("Preparing to inspect the exact
+// code"), and the plan is the one "finding", at line 1 of a path that can be real. The openers are the
+// ones that saved answers used: 70 more answers match, 36 of them with a finding, and each only
+// announces the work. "Blocking" is not one of them, because it opens finished reviews.
+const UNFINISHED = new RegExp(
+  "\\b(?:I['\u2019]ll|I will(?! not\\b)|let me|I['\u2019]m going to|I am going to)\\b" +
+  "|^\\W*(?:blocked by|about to|preparing to|kicking off|starting|beginning|continuing|proceeding|loading" +
+  "|opening|reading|scanning|inspecting|exploring|investigating|fetching|pulling|gathering|collecting" +
+  "|listing|enumerating|mapping|drilling|switching|targeting)\\b", "i");
 
 function isReview(result, changed, repoDir) {
   const findings = Array.isArray(result.findings) ? result.findings : [];
@@ -573,7 +582,10 @@ function selfCheck() {
     [false, { verdict: "approve", findings: [], summary: "Blocked by read-only environment that disallows file access." }],
     [false, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Diff opened. Next I'll scan the changes." }],
     [true, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Do not ship. The retry is blocked by a lock." }],
-    [true, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Block. I will not approve this." }]
+    [true, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Block. I will not approve this." }],
+    [false, { verdict: "needs-attention", findings: [{ file: "src/A.java", line_start: 1, line_end: 1 }], summary: "Preparing to inspect the exact code." }],
+    [false, { verdict: "approve", findings: [], summary: "Gathering evidence before issuing findings." }],
+    [true, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Blocking issues found. Reading the diff twice shows a race." }]
   ];
   const bad = cases.filter(([want, result]) => isReview(result, changed, repoDir) !== want).map((c) => JSON.stringify(c));
   let count = cases.length;
