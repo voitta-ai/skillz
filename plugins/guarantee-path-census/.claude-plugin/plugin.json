@@ -1,7 +1,7 @@
 {
   "name": "guarantee-path-census",
   "version": "1.2.0",
-  "description": "Review or finish a change whose deliverable is a rule, not a feature, by enumerating every path from input to the guarded output (immediate, batch, deferred, cross-process, staleness) instead of grading the decision point; six construction rules and how to judge findings in this family.",
+  "description": "Review or finish a change whose deliverable is a rule, not a feature, by enumerating every path from input to the guarded output (immediate, batch, deferred, cross-process, staleness) instead of grading the decision point; seven construction rules and how to judge findings in this family.",
   "author": {
     "name": "voitta-ai"
   },
