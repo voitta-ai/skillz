@@ -14,14 +14,16 @@ description: |
   structured patterns that bypass the value guard, span merging that drops
   overlaps instead of clipping, non-idempotence that invalidates "re-scan
   and expect zero", allow-lists that reject high-entropy values, redact-
-  then-truncate window shifts, fixing one sink of N, and a "fail loudly"
-  import that is actually silent and fail-open. This is about the filter's
+  then-truncate window shifts, fixing one sink of N, a "fail loudly"
+  import that is actually silent and fail-open, and known values that no
+  longer match because a JSON writer spelled them differently or something
+  cut or cleaned the text first. This is about the filter's
   own correctness. For auditing a git repo before open-sourcing it see
   pre-open-source-credential-audit; for hunting the copies a secret already
   scattered across local disk see agent-credential-leak-surfaces.
 author: Claude Code
-version: 1.1.1
-date: 2026-08-15
+version: 1.2.0
+date: 2026-12-26
 ---
 
 # Auditing a credential-redaction layer
@@ -239,6 +241,74 @@ then on any input it misses the user gets a leak **and** an affirmative
 silence that reads as "checked, nothing here". Say so in the docs; two
 layers that share a detector are one layer.
 
+### 12. A known value is matched exactly, but the text spells it differently
+
+Some redactors look for the secrets the process itself holds: its config keys
+and its `env` values. That seems to need no pattern, only
+`text.replace(value, mask)`. It misses the value in every text that a JSON
+writer produced, and tool output is full of those. Writers disagree about what
+they escape:
+
+| Writer | Also escapes |
+|---|---|
+| every one | `"`, `\`, control characters |
+| Python, PHP | non-ASCII letters, as `\uXXXX` |
+| PHP, macOS `plutil` | `/`, as `\/` |
+| Go | `&` `<` `>`, as `\u0026` and so on |
+| Gson (from its docs) | those, `=` and `'` |
+| .NET `System.Text.Json` (from its docs) | those, `'` and `+` |
+
+Base64 holds `/`, `+` and `=`, so an ordinary vendor key is affected, not only an
+odd password. JSON inside JSON, such as a tool argument that is a document,
+escapes the escapes: `\/` becomes `\\/`.
+
+A list of forms never ends. Build one pattern per value instead. Each character
+may stand as it is, after backslashes, or as `\uXXXX`. A run of backslashes
+counts as one, with `\u005c` as one of them, because a further level of JSON only
+multiplies them. Keep the exact match as well.
+
+> **Rule: test with the real writers, chained one to three deep, not with
+> spellings you typed.** Assert first that the output decodes to the secret, so a
+> broken fixture cannot pass.
+
+### 13. The configured value is longer than the secret
+
+The config holds `Authorization: Bearer <token>`, and the redactor knows that whole
+string. A server that refuses the call quotes `<token>` alone, and it passes. Add
+the part that others repeat. Do it for that header only: with every header value
+split into words, a header that holds a person's name masks that name everywhere.
+
+### 14. Something changes the text before the redactor sees it
+
+- **A cut.** This is #8 again, with one more trap. A redactor that reads only the
+  start of a long text, to save time, makes a cut of its own at the end of what it
+  read. Redact two starts of different length and keep their common prefix. A
+  secret that the shorter one shows in part is masked in the longer one, so the two
+  differ at its first character.
+- **A cleaner.** A file name had `+` and `=` replaced by `_` and was redacted after
+  that. Nothing matched, and the rest of the key was readable. Redact, then clean.
+
+> **Rule: list every slice (`[:n]`, `[-n:]`) and every cleaner or escaper, and check
+> on which side of the redactor each one stands.** One such list found eight cuts on
+> the wrong side, in a code base that redacted everything it wrote.
+
+### 15. The list of known values goes stale
+
+Each new feature with a key adds a secret that the list does not have. Nothing
+fails, so nobody notices: two keys were missing for dozens of releases. Compare the
+list with every key-like name that the config loader reads.
+
+### 16. A tolerant pattern can be made slow
+
+A pattern like the one in #12 can fit one text in several ways. A value that begins
+with `c` also fits the last character of `\u005c`, and on 200 KB of repeated
+`\u005c` that took 30 seconds. Let a run of backslashes match from its first
+character only (a lookbehind).
+
+> **Rule: search for the slow text, do not only time a large one.** Build texts from
+> pieces of the value and pieces of escapes, repeated. Twice the text may take twice
+> the time, never four times.
+
 ## Part 2 — Scrubbing what already leaked
 
 Redaction almost always ships **write-time only**, so every record written
@@ -304,7 +374,12 @@ You are done when all of these hold:
 - the missing-redactor path is exercised by an actual test (delete the
   module and run the entry point);
 - pathological inputs are timed, not assumed — quadratic regex behaviour
-  hides behind small test inputs.
+  hides behind small test inputs;
+- known values are found in the output of the real JSON writers, chained;
+- text without a secret comes out unchanged over a large real corpus, compared
+  with the last release;
+- each leak you report was reproduced on the last release through the whole
+  process. In one advisory table, a cell filled in from reading the code was wrong.
 
 ## Notes
 
@@ -344,6 +419,7 @@ user-run: the agent cannot scrub its own transcript.
 
 - Origin: `voitta-ai/voitta-yolt` issues #84, #85, #89, #90, #91, #92, #93
   and PRs #86, #88, #94, #95.
+- #12 to #16: `voitta-ai/shmobster` advisory GHSA-hv2c-fpgq-3f79 and PR #695.
 
 ## Related
 
