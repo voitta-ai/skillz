@@ -55,16 +55,19 @@ Ask both sides the same question for each command, and compare:
     exits.
   - `sh -x` reports builtins and functions, which never reach a stub.
   - Run under `sandbox-exec` with a profile that denies the network, denies
-    writes outside a scratch directory, and allows exec of only `/bin/sh`,
-    `/bin/bash`, the shell under test and the stubs. A command that names an
-    absolute path to a real binary is then refused rather than run.
+    writes outside a scratch directory, denies signals to all other processes,
+    and allows exec of only `/bin/sh`, `/bin/bash`, the shell under test and the
+    stubs. A command that names an absolute path to a real binary is then
+    refused rather than run.
   - Run each command twice, with the stubs exiting 0 and then 1, so both sides
     of `&&` and `||` are reached.
   - Use **the shell the gate fronts**, by the same path. `/bin/sh` is not
     `/bin/bash`: `cat <(prog x)` runs `prog` in bash and is a syntax error in
     sh, where the replay shows nothing and reads like a pass. On line 2 of a
     command it is worse: line 1 was seen to run. So ask the shell with `-n`
-    whether it can parse all of the command.
+    whether it can parse all of the command. `-n` does not look inside a
+    substitution or an `eval`, so `echo $(cat <(prog x))` passes it in sh. For
+    those, look for a syntax error in the trace.
 
 **A finding is a command the gate allowed, where the shell ran a program the
 gate did not judge.** A second, weaker signal: a stub received a `-flag` the
@@ -117,8 +120,9 @@ Exit status 0 means: every command the gate allowed was seen to run, and none
 is a finding. Look at the count of allowed commands too, because a gate that
 refuses everything exits 0 as well. The script refuses to start unless a canary
 command reaches the stubs. It reports as `UNSEEN`, with the reason, an allowed
-command that the shell cannot parse to its end, that did not end in 10 seconds,
-whose trace grew over 1 MB, or of which nothing was seen.
+command that the shell cannot parse, that did not end in 10 seconds, whose trace
+grew over 1 MB, or of which nothing was seen. It misses one case: a syntax error
+inside a substitution or an `eval`, in a command that sends stderr away.
 
 The script implements the core oracle only: allowed, and a program ran that
 was not judged. The unread-flag signal, corpus deduplication, glob seeding and
@@ -176,10 +180,17 @@ own error lines, that a project should build.
   endless job went on running after it. So every process of a replay holds one end
   of a pipe, and the replay is over when all have closed it. Use a high descriptor
   number for it, because commands reuse 3 and 4. Kill what is left by session: a
-  job under `set -m` has a process group of its own.
+  job under `set -m` has a process group of its own. Give the wait after the kill
+  a limit too, because a process can be stuck in its exit.
+- **A builtin needs no program, so only the profile stops it.** A corpus of real
+  commands has `kill <pid>` lines. The first version ended a real process with
+  one, and reported 0 findings. It also allowed writes to all of `/dev`, where the
+  user's terminals are. So allow signals only with `(target same-sandbox)`, and
+  writes in `/dev` only to `null` and `fd`. Test both with a process and a
+  terminal that you open for the test.
 - **Cap the trace by reading it.** One allowed `while :; do echo hi; done` took
-  the first version 104 seconds and 1.6 GB of memory. Read the trace from a pipe,
-  and stop the replay when it grows too long. A limit on file sizes
+  the first version one to two minutes and about 1.5 GB of memory. Read the trace
+  from a pipe, and stop the replay when it grows too long. A limit on file sizes
   (`RLIMIT_FSIZE`) looks simpler and is wrong here. The command and the stubs
   inherit it, so it also cuts the stubs' log, or kills the shell before it reaches
   the program that matters, and then the replay reads as clean.

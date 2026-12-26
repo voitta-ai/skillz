@@ -8,14 +8,15 @@ This harness asks both, for each command:
 - the GATE: did it allow the command, and which programs did it judge?
 - the SHELL: which programs did SHELL actually try to run? Every external
   program is replaced by a logging stub, inside a sandbox-exec profile that
-  denies the network, denies writes outside a scratch directory, and allows
-  exec of /bin/sh, /bin/bash, SHELL and the stubs only. `sh -x` reports builtins.
+  denies the network, denies writes outside a scratch directory, denies signals
+  to all other processes, and allows exec of /bin/sh, /bin/bash, SHELL and the
+  stubs only. `sh -x` reports builtins.
 
 A FINDING is a command the gate allowed while the shell ran a program the gate
 never judged. Nothing real runs: the stubs log their argv and exit.
 
 UNSEEN is a command the gate allowed whose replay does not show all of it: SHELL
-cannot parse it to its end, it did not end in time, its trace grew too long, or
+cannot parse all of it, it did not end in time, its trace grew too long, or
 nothing of it was seen. That is no pass. The same line may well run something in
 the shell your gate really fronts, as `cat <(prog)` does in bash and not in sh.
 
@@ -47,6 +48,8 @@ BEGIN = "zzbegin"  # runs before each command, so a replay that never started sh
 SEP = "\x1e"       # record separator in the stub log
 XT = "XT"          # sh -x prefix tag
 TRACE_MAX = 1 << 20   # bytes of sh -x output: an endless loop of builtins fills the memory in seconds
+# What a shell prints about a part that it parses late: a substitution, an eval.
+_SYNTAX = re.compile(r"(?:\S*sh|\(eval\)):.*\b(?:syntax|parse) error\b", re.I)
 _ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _KEYWORDS = frozenset(("for", "case", "select", "[[", "((", "while", "until", "if", "!", "{", "}"))
 _SYSTEM_BIN = ("", "/bin", "/usr/bin", "/sbin", "/usr/sbin")
@@ -158,9 +161,12 @@ class Shell:
                              f"It said: {self.trace[-300:]!r}")
 
     def profile(self):
+        # No stub stops a builtin, so the profile must: `kill` reaches any process of the user, and
+        # `> /dev/ttys001` a terminal.
         retval = ("(version 1)\n(allow default)\n(deny network*)\n"
+                  "(deny signal)\n(allow signal (target same-sandbox))\n"
                   '(deny file-write* (subpath "/"))\n'
-                  f'(allow file-write* (subpath "{self.work}") (subpath "/dev"))\n'
+                  f'(allow file-write* (subpath "{self.work}") (literal "/dev/null") (subpath "/dev/fd"))\n'
                   "(deny process-exec*)\n"
                   '(allow process-exec* (literal "/bin/sh") (literal "/bin/bash")'
                   f' (literal "{os.path.realpath(SHELL)}") (subpath "{self.work}"))\n')
@@ -198,6 +204,10 @@ class Shell:
                     why = f"its trace is over {TRACE_MAX} bytes"
                 elif time.monotonic() > deadline:
                     why = f"it did not end in {timeout} s"
+                if why:
+                    deadline = time.monotonic() + 5
+            elif time.monotonic() > deadline:
+                break       # killed, and stuck in its exit: it runs nothing any more
             if why:
                 self.kill(proc.pid)
         retval = (trace, why)
@@ -246,6 +256,8 @@ class Shell:
         xwords, traced = [], 0
         for line in self.trace.splitlines():
             m = re.match(r"^\++" + re.escape(XT) + " (.*)$", line)
+            if not m and _SYNTAX.match(line):
+                missed = missed or f"{SHELL} cannot parse a part of it"
             if not m or m.group(1) == BEGIN:
                 continue
             traced += 1
