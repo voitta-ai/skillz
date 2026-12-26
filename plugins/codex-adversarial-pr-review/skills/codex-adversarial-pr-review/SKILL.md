@@ -20,8 +20,8 @@ description: |
   degenerate-output shapes (plan-only "zero findings", quiet background-launch
   failure) to judge before posting.
 author: Claude Code
-version: 1.10.0
-date: 2026-12-08
+version: 1.11.0
+date: 2026-12-25
 source: https://github.com/voitta-ai/skillz
 source_file: skills/codex-adversarial-pr-review/SKILL.md
 ---
@@ -552,8 +552,19 @@ PR shows what was raised and why it was dropped.
    the PR again. Each refused answer prints `note: attempt N returned ... not
    a review` to stderr.
 
-   The rule also catches a variant that the grep below misses, because it is
-   not zero findings: the model's preamble returned as the one "finding", on
+   Since 1.11.0 it also refuses an answer whose summary announces the work or
+   says that it was blocked, whatever its verdict and findings
+   (`UNFINISHED`). "Now I'll open each target file with line numbers" came
+   back as an `approve`; "Diff opened. Next I'll scan the changes" came with
+   findings on real files, each on an invented range such as `1-400`. Of the
+   1,212 answers saved on one machine that were an `approve` or had a finding,
+   12 match the rule: 3 of the 52 approvals without findings, and 9 answers
+   with findings. All 12 were read, and each is such an answer, written after
+   at most two commands. Posted with `--approve-clean`, each of the three
+   approvals would have approved its PR on GitHub without a review.
+
+   The 1.8.0 rule also catches a variant that the grep below misses, because it
+   is not zero findings: the model's preamble returned as the one "finding", on
    a path that is no file. Among 523 payloads saved by earlier versions, 19
    had a `needs-attention` verdict and no finding at all, and 16 more had
    only such a preamble, with titles like "Plan: inspect diff and tests", on
@@ -573,7 +584,7 @@ PR shows what was raised and why it was dropped.
 
    ```bash
    jq -r 'select((.comments|length)==0) | .body' OUT/payloads/pr-*.json \
-     | grep -nE "Kicking off|Next steps:|I will|Plan:" && echo "degenerate run(s) present"
+     | grep -nE "Kicking off|Next steps:|I will|I('|’)ll|Plan:|Blocked by" && echo "degenerate run(s) present"
    ```
 
    A second shape of the same failure: **zero findings, and a verdict that
