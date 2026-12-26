@@ -20,8 +20,8 @@ description: |
   degenerate-output shapes (plan-only "zero findings", quiet background-launch
   failure) to judge before posting.
 author: Claude Code
-version: 1.11.0
-date: 2026-12-25
+version: 1.12.0
+date: 2026-12-26
 source: https://github.com/voitta-ai/skillz
 source_file: skills/codex-adversarial-pr-review/SKILL.md
 ---
@@ -562,6 +562,13 @@ PR shows what was raised and why it was dropped.
    with findings. All 12 were read, and each is such an answer, written after
    at most two commands. Posted with `--approve-clean`, each of the three
    approvals would have approved its PR on GitHub without a review.
+
+   Since 1.12.0 the rule also knows the announcement without an "I": a summary
+   that opens with the verb, as in "Preparing to inspect the exact code" or
+   "Gathering evidence before issuing findings". Its one finding is then the
+   plan ("Plan: inspect diff"), at line 1 of a path that can be real, which is
+   how such an answer passed both rules. 70 more saved answers match, 36 of
+   them with a finding. All 70 were read, and each only announces the work.
 
    The 1.8.0 rule also catches a variant that the grep below misses, because it
    is not zero findings: the model's preamble returned as the one "finding", on
