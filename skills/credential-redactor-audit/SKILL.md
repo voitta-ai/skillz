@@ -301,9 +301,9 @@ list with every key-like name that the config loader reads.
 ### 16. A tolerant pattern can be made slow
 
 A pattern like the one in #12 can fit one text in several ways. A value that begins
-with `c` also fits the last character of `\u005c`, and on 200 KB of repeated
-`\u005c` that took 30 seconds. Let a run of backslashes match from its first
-character only (a lookbehind).
+with `c` also fits the last character of `\u005c`. On repeated `\u005c`, 25 KB took
+1 second and 50 KB took 4. Let a run of backslashes match from its first character
+only (a lookbehind): after that, 200 KB took 0.01 seconds.
 
 > **Rule: search for the slow text, do not only time a large one.** Build texts from
 > pieces of the value and pieces of escapes, repeated. Twice the text may take twice
@@ -419,7 +419,8 @@ user-run: the agent cannot scrub its own transcript.
 
 - Origin: `voitta-ai/voitta-yolt` issues #84, #85, #89, #90, #91, #92, #93
   and PRs #86, #88, #94, #95.
-- #12 to #16: `voitta-ai/shmobster` advisory GHSA-hv2c-fpgq-3f79 and PR #695.
+- #12 to #16: `voitta-ai/shmobster` advisory GHSA-hv2c-fpgq-3f79, PR #689 (#15)
+  and PR #695 (the others).
 
 ## Related
 
