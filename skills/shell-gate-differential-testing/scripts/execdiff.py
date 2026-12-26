@@ -16,9 +16,10 @@ A FINDING is a command the gate allowed while the shell ran a program the gate
 never judged. Nothing real runs: the stubs log their argv and exit.
 
 UNSEEN is a command the gate allowed whose replay does not show all of it: SHELL
-cannot parse all of it, it did not end in time, its trace grew too long, or
-nothing of it was seen. That is no pass. The same line may well run something in
-the shell your gate really fronts, as `cat <(prog)` does in bash and not in sh.
+cannot parse all of it or reports an error of its own, it did not end in time,
+its trace grew too long, or nothing of it was seen. That is no pass. The program
+in `cd sub && prog` is not reached when the scratch directory has no `sub`, and
+`cat <(prog)` runs it in bash and not in sh.
 
 Plug in your gate by editing `gate()` below, or import this file and pass your
 own function to `main()`. `gate(command)` returns (allowed: bool,
@@ -48,8 +49,6 @@ BEGIN = "zzbegin"  # runs before each command, so a replay that never started sh
 SEP = "\x1e"       # record separator in the stub log
 XT = "XT"          # sh -x prefix tag
 TRACE_MAX = 1 << 20   # bytes of sh -x output: an endless loop of builtins fills the memory in seconds
-# What a shell prints about a part that it parses late: a substitution, an eval.
-_SYNTAX = re.compile(r"(?:\S*sh|\(eval\)):.*\b(?:syntax|parse) error\b", re.I)
 _ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _KEYWORDS = frozenset(("for", "case", "select", "[[", "((", "while", "until", "if", "!", "{", "}"))
 _SYSTEM_BIN = ("", "/bin", "/usr/bin", "/sbin", "/usr/sbin")
@@ -254,10 +253,12 @@ class Shell:
             if parts:
                 execs.append(parts[0])
         xwords, traced = [], 0
+        # A shell's own error: "/bin/sh: line 0: cd: ...", "zsh:1: ...", "ksh[2]: ...", "(eval):1: ..."
+        error = re.compile(r"(?:\S*/)?(?:sh|bash|" + re.escape(os.path.basename(SHELL)) + r")(?:\[\d+\])?:|\(eval\):")
         for line in self.trace.splitlines():
             m = re.match(r"^\++" + re.escape(XT) + " (.*)$", line)
-            if not m and _SYNTAX.match(line):
-                missed = missed or f"{SHELL} cannot parse a part of it"
+            if not m and error.match(line):
+                missed = missed or f"the shell said {line[:200]!r}"
             if not m or m.group(1) == BEGIN:
                 continue
             traced += 1

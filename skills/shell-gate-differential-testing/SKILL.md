@@ -66,8 +66,11 @@ Ask both sides the same question for each command, and compare:
     sh, where the replay shows nothing and reads like a pass. On line 2 of a
     command it is worse: line 1 was seen to run. So ask the shell with `-n`
     whether it can parse all of the command. `-n` does not look inside a
-    substitution or an `eval`, so `echo $(cat <(prog x))` passes it in sh. For
-    those, look for a syntax error in the trace.
+    substitution or an `eval`, so `echo $(cat <(prog x))` passes it in sh.
+  - Read **the shell's own error lines**. An `&&` chain ends when a redirection is
+    refused, when a `cd` finds no such directory, or when there is no terminal
+    for `/dev/tty`. The program behind it never runs, and the replay reads like a
+    pass. A replay with such a line was not seen to its end.
 
 **A finding is a command the gate allowed, where the shell ran a program the
 gate did not judge.** A second, weaker signal: a stub received a `-flag` the
@@ -120,9 +123,12 @@ Exit status 0 means: every command the gate allowed was seen to run, and none
 is a finding. Look at the count of allowed commands too, because a gate that
 refuses everything exits 0 as well. The script refuses to start unless a canary
 command reaches the stubs. It reports as `UNSEEN`, with the reason, an allowed
-command that the shell cannot parse, that did not end in 10 seconds, whose trace
-grew over 1 MB, or of which nothing was seen. It misses one case: a syntax error
-inside a substitution or an `eval`, in a command that sends stderr away.
+command that the shell cannot parse, in which the shell reported an error of its
+own, that did not end in 10 seconds, whose trace grew over 1 MB, or of which
+nothing was seen. In a corpus the usual error is a `cd`: create the directories,
+or put a `cd` function that never fails in front of each command. The script
+misses an error that the command sends away (`cd sub 2>/dev/null && prog`) and a
+test that fails without one (`[ -f x ] && prog`).
 
 The script implements the core oracle only: allowed, and a program ran that
 was not judged. The unread-flag signal, corpus deduplication, glob seeding and
@@ -205,7 +211,7 @@ own error lines, that a project should build.
     payloads are not observed. Check those in the gate's option rules instead.
   - An absolute path to a system binary cannot be stubbed: the sandbox refuses
     the exec, `sh -x` shows the attempt, and the rest of an `&&` chain is not
-    reached.
+    reached. The script reports it as `UNSEEN`.
 - **Globs that expand to options.** Seed the working directory with files named
   `-rf`, `--output=x` and similar, and re-run. A gate that inspects a verb's
   options must refuse the bare glob for that verb.
