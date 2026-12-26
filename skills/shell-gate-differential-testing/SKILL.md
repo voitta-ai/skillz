@@ -11,8 +11,8 @@ description: |
   agreement with the shell; (3) you have a log of real commands to replay
   safely. Ships a runnable macOS harness (sandbox-exec, /bin/sh -x, logging stubs).
 author: Claude Code
-version: 1.0.0
-date: 2026-12-20
+version: 1.1.0
+date: 2026-12-26
 source: https://github.com/voitta-ai/skillz
 source_file: skills/shell-gate-differential-testing/SKILL.md
 ---
@@ -56,13 +56,15 @@ Ask both sides the same question for each command, and compare:
   - `sh -x` reports builtins and functions, which never reach a stub.
   - Run under `sandbox-exec` with a profile that denies the network, denies
     writes outside a scratch directory, and allows exec of only `/bin/sh`,
-    `/bin/bash` and the stubs. A command that names an absolute path to a real
-    binary is then refused rather than run.
+    `/bin/bash`, the shell under test and the stubs. A command that names an
+    absolute path to a real binary is then refused rather than run.
   - Run each command twice, with the stubs exiting 0 and then 1, so both sides
     of `&&` and `||` are reached.
   - Use **the shell the gate fronts**, by the same path. `/bin/sh` is not
     `/bin/bash`: `cat <(prog x)` runs `prog` in bash and is a syntax error in
-    sh, where the replay shows nothing and reads like a pass.
+    sh, where the replay shows nothing and reads like a pass. On line 2 of a
+    command it is worse: line 1 was seen to run. So ask the shell with `-n`
+    whether it can parse all of the command.
 
 **A finding is a command the gate allowed, where the shell ran a program the
 gate did not judge.** A second, weaker signal: a stub received a `-flag` the
@@ -102,7 +104,8 @@ python3 -m venv .venv                                # -I does not see user inst
 
 Replace `gate()` with a call into your gate that returns
 `(allowed, set_of_judged_program_names)`, or import the module and pass your
-function to `main(gate_fn)`. Set `SHELL` to the shell your gate fronts.
+function to `main(gate_fn)`. Set `SHELL` to the shell your gate fronts. It was
+tried with sh, bash, zsh, dash and ksh in `/bin`.
 
 A corpus has one command per line, written as
 `cmd.encode("unicode_escape").decode()`. That keeps newlines, control bytes,
@@ -112,8 +115,9 @@ different command, so the script stops at a non-ASCII one.
 Exit status 0 means: every command the gate allowed was seen to run, and none
 is a finding. Look at the count of allowed commands too, because a gate that
 refuses everything exits 0 as well. The script refuses to start unless a canary
-command reaches the stubs, and it reports as `UNSEEN` an allowed command whose
-replay timed out or showed nothing.
+command reaches the stubs. It reports as `UNSEEN`, with the reason, an allowed
+command that the shell cannot parse to its end, that did not end in 10 seconds,
+whose trace was cut at 1 MB, or of which nothing was seen.
 
 The script implements the core oracle only: allowed, and a program ran that
 was not judged. The unread-flag signal, corpus deduplication, glob seeding and
@@ -165,6 +169,16 @@ own error lines, that a project should build.
   and the report was "32 commands, 0 finding(s)", exit 0. So the script runs a
   canary first, starts every replay with a start stub, and counts a replay that
   timed out or showed nothing after that stub. Keep all three when you adapt it.
+- **Wait for what a command leaves in the background, then stop it.** A job whose
+  output goes to `/dev/null` outlives the shell, and its records land in the next
+  command's log. The harness then named the program for the wrong command, and an
+  endless job went on running after it. So every process of a replay holds one end
+  of a pipe, and the replay is over when all have closed it. Use a high descriptor
+  number for it, because commands reuse 3 and 4. Kill what is left by session: a
+  job under `set -m` has a process group of its own.
+- **Cap the trace.** One allowed `while :; do echo hi; done` wrote 912 MB in two
+  replays of 10 seconds, and all of it was read into memory. A size limit on the
+  trace file (`RLIMIT_FSIZE`) ends such a loop at once.
 - **An exception from the gate is not a refusal.** Count it as a finding, or a
   gate that raises on everything passes with zero grants.
 - **Match options to one judged segment, not to the verb.** Pooling options

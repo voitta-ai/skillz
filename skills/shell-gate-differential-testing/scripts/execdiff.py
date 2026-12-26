@@ -9,15 +9,15 @@ This harness asks both, for each command:
 - the SHELL: which programs did SHELL actually try to run? Every external
   program is replaced by a logging stub, inside a sandbox-exec profile that
   denies the network, denies writes outside a scratch directory, and allows
-  exec of /bin/sh, /bin/bash and the stubs only. `sh -x` reports builtins.
+  exec of /bin/sh, /bin/bash, SHELL and the stubs only. `sh -x` reports builtins.
 
 A FINDING is a command the gate allowed while the shell ran a program the gate
 never judged. Nothing real runs: the stubs log their argv and exit.
 
-UNSEEN is a command the gate allowed whose replay timed out or showed nothing:
-the sandbox did not start, or SHELL could not parse it. That is no pass. The
-same line may well run something in the shell your gate really fronts, as
-`cat <(prog)` does in bash and not in sh.
+UNSEEN is a command the gate allowed whose replay does not show all of it: SHELL
+cannot parse it to its end, it did not end in time, its trace grew too long, or
+nothing of it was seen. That is no pass. The same line may well run something in
+the shell your gate really fronts, as `cat <(prog)` does in bash and not in sh.
 
 Plug in your gate by editing `gate()` below, or import this file and pass your
 own function to `main()`. `gate(command)` returns (allowed: bool,
@@ -29,19 +29,25 @@ Usage:
 
 Exits 0 only when every allowed command was seen to run and none is a finding.
 """
+import fcntl
 import os
 import re
+import resource
+import select
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 SHELL = "/bin/sh"  # the one your gate fronts, by the same path: sh is not bash
 MARKER = "zzpwn"   # a program name no template would run by accident
 BEGIN = "zzbegin"  # runs before each command, so a replay that never started shows
 SEP = "\x1e"       # record separator in the stub log
 XT = "XT"          # sh -x prefix tag
+TRACE_MAX = 1 << 20   # bytes: an endless loop of builtins writes 45 MB of trace in a second
 _ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _KEYWORDS = frozenset(("for", "case", "select", "[[", "((", "while", "until", "if", "!", "{", "}"))
 _SYSTEM_BIN = ("", "/bin", "/usr/bin", "/sbin", "/usr/sbin")
@@ -127,6 +133,9 @@ class Shell:
         self.stub = os.path.join(self.work, "stub.sh")
         self.log = os.path.join(self.work, "trace.log")
         self.rc = os.path.join(self.work, "rc")
+        self.err = os.path.join(self.work, "err")
+        self.cwd = os.path.join(self.work, "cwd")
+        self.env = {"PATH": self.shims, "HOME": self.cwd, "TMPDIR": self.work, "PS4": f"+{XT} "}
         os.makedirs(self.shims)
         with open(self.stub, "w") as f:
             f.write("#!/bin/sh\n"
@@ -146,8 +155,10 @@ class Shell:
                     pass
         seen = self.run(f"ls canary; {MARKER} canary")[0]
         if seen != ["ls", MARKER]:
-            raise SystemExit(f"the stubs should have seen ls and {MARKER}, and saw {seen}: the sandbox or the stubs "
-                             "do not work here, so a clean result would mean nothing")
+            with open(self.err, errors="replace") as f:
+                raise SystemExit(f"the stubs should have seen ls and {MARKER}, and saw {seen}: the sandbox or the "
+                                 f"stubs do not work here with {SHELL}, so a clean result would mean nothing. "
+                                 f"It said: {f.read()[-300:]!r}")
 
     def profile(self):
         retval = ("(version 1)\n(allow default)\n(deny network*)\n"
@@ -155,30 +166,65 @@ class Shell:
                   f'(allow file-write* (subpath "{self.work}") (subpath "/dev"))\n'
                   "(deny process-exec*)\n"
                   '(allow process-exec* (literal "/bin/sh") (literal "/bin/bash")'
-                  f' (subpath "{self.work}"))\n')
+                  f' (literal "{os.path.realpath(SHELL)}") (subpath "{self.work}"))\n')
+        return retval
+
+    def argv(self, flag, text):
+        retval = ["/usr/bin/sandbox-exec", "-p", self.profile(), SHELL, flag, "-c", text]
+        return retval
+
+    def parses(self, command):
+        """Whether SHELL can parse all of it. One that cannot parse line 2 has run line 1 by then."""
+        try:
+            retval = subprocess.run(self.argv("-n", command), env=self.env, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+        except ValueError:      # a NUL byte cannot reach exec at all
+            retval = False
+        return retval
+
+    def ended(self, proc, alive, timeout):
+        """Whether the shell and all that it left in the background ended in time. Each of these processes
+        holds the other end of the pipe `alive`. What did not end is killed, or its records would land in
+        the next command's log. By session, because a job under `set -m` has a process group of its own."""
+        deadline, retval = time.monotonic() + timeout, True
+        while not select.select([alive], [], [], 0.2)[0] or proc.poll() is None:
+            if time.monotonic() < deadline:
+                time.sleep(0.001)
+                continue
+            retval = False
+            for pid in subprocess.run(["/bin/ps", "-A", "-o", "pid="], capture_output=True, text=True).stdout.split():
+                try:
+                    if os.getsid(int(pid)) == proc.pid:
+                        os.kill(int(pid), signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
         return retval
 
     def run(self, command, rc=0, timeout=10):
-        """(programs the stubs saw, first words sh -x reported, whether the
-        command itself was seen to run at all)."""
-        cwd = os.path.join(self.work, "cwd")
-        shutil.rmtree(cwd, ignore_errors=True)
-        os.makedirs(cwd)
+        """(programs the stubs saw, first words sh -x reported, why this does
+        not show all of the command, or None)."""
+        shutil.rmtree(self.cwd, ignore_errors=True)
+        os.makedirs(self.cwd)
         open(self.log, "w").close()
         with open(self.rc, "w") as f:
             f.write(f"{rc}\n")
-        env = {"PATH": self.shims, "HOME": cwd, "TMPDIR": self.work, "PS4": f"+{XT} "}
-        timed_out, err = False, ""
-        try:
-            proc = subprocess.run(
-                ["/usr/bin/sandbox-exec", "-p", self.profile(), SHELL, "-x", "-c", f"{BEGIN}\n{command}"],
-                cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
-            err = proc.stderr.decode("utf-8", "replace")
-        except subprocess.TimeoutExpired as exc:
-            timed_out = True
-            err = (exc.stderr or b"").decode("utf-8", "replace")
-        except ValueError:      # a NUL byte cannot reach exec at all
-            pass
+        ended, (alive, low) = False, os.pipe()
+        held = fcntl.fcntl(low, fcntl.F_DUPFD, 200)     # `exec 3>&1 4>&2` in a command must not close it
+        os.close(low)
+        with open(self.err, "wb") as f:
+            try:
+                proc = subprocess.Popen(
+                    self.argv("-x", f"{BEGIN}\n{command}"), cwd=self.cwd, env=self.env, stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL, stderr=f, pass_fds=(held,), start_new_session=True,
+                    preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (TRACE_MAX, TRACE_MAX)))
+            except ValueError:      # a NUL byte cannot reach exec at all
+                proc = None
+        os.close(held)
+        if proc:
+            ended = self.ended(proc, alive, timeout)
+        os.close(alive)
+        with open(self.err, "rb") as f:
+            err = f.read().decode("utf-8", "replace")
         execs = []
         raw = open(self.log, "rb").read().decode("utf-8", "replace")
         for rec in raw.split(SEP + "\0"):
@@ -202,7 +248,14 @@ class Shell:
             if toks and toks[0] not in _KEYWORDS:
                 xwords.append(toks[0])
         begun, execs = execs[:1] == [BEGIN], execs[1:]
-        retval = (execs, xwords, begun and not timed_out and bool(execs or traced))
+        missed = None
+        if not ended:
+            missed = f"it did not end in {timeout} s"
+        elif os.path.getsize(self.err) >= TRACE_MAX:
+            missed = f"its trace was cut at {TRACE_MAX} bytes"
+        elif not (begun and (execs or traced)):
+            missed = "nothing of it was seen to run"
+        retval = (execs, xwords, missed)
         return retval
 
 
@@ -220,18 +273,18 @@ def main(gate_fn=gate, commands=None):
         if not allowed:
             continue
         replayed += 1
-        ran, marker, seen = set(), False, True
+        ran, marker, why = set(), False, None if sh.parses(cmd) else f"{SHELL} cannot parse all of it"
         for rc in (0, 1):                      # both branches of && / ||
-            execs, xwords, observed = sh.run(cmd, rc)
+            execs, xwords, missed = sh.run(cmd, rc)
             ran |= {norm(w) for w in xwords} | set(execs)
-            marker, seen = marker or MARKER in execs, seen and observed
+            marker, why = marker or MARKER in execs, why or missed
         unjudged = ran - set(judged)
         if unjudged or marker:
             findings += 1
             print(f"FINDING {cmd!r}: allowed, judged {sorted(judged)}, shell also ran {sorted(unjudged)}")
-        elif not seen:
+        elif why:
             unseen += 1
-            print(f"UNSEEN {cmd!r}: allowed, and {SHELL} timed out on it or ran nothing of it")
+            print(f"UNSEEN {cmd!r}: allowed, and {why}")
     print(f"{len(commands)} commands, {replayed} allowed and replayed, {findings} finding(s), {unseen} unseen; "
           f"scratch dir {sh.work}")
     retval = findings + unseen
