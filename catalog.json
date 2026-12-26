@@ -1476,7 +1476,7 @@
         "claude",
         "codex"
       ],
-      "summary": "Review a rule-shaped change (an invariant with external cost of failure) by a census of every path that carries the decision - immediate, batch, deferred, cross-process, staleness - not by the point where it is made; six construction rules and the recurring false positives."
+      "summary": "Review a rule-shaped change (an invariant with external cost of failure) by a census of every path that carries the decision - immediate, batch, deferred, cross-process, staleness - not by the point where it is made; for a delivery rule, by a census of the exits where the code gives up; six construction rules and the recurring false positives."
     },
     {
       "name": "github-comment-agent-inbox",
