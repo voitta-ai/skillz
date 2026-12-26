@@ -525,11 +525,17 @@ function diffInPrompt(diffText) {
 // code"), and the plan is the one "finding", at line 1 of a path that can be real. The openers are the
 // ones that saved answers used: 70 more answers match, 36 of them with a finding, and each only
 // announces the work. "Blocking" is not one of them, because it opens finished reviews.
+//
+// Others open with a step that is done, and the work is still to come ("Pulled the diff and will now map
+// all callers"), or say what "we" will do: 11 more of 1,290 saved answers match, 7 of them with a finding,
+// and each only announces the work.
 const UNFINISHED = new RegExp(
-  "\\b(?:I['\u2019]ll|I will(?! not\\b)|let me|I['\u2019]m going to|I am going to)\\b" +
+  "\\b(?:I['\u2019]ll|I will(?! not\\b)|we['\u2019]ll|we will(?! not\\b)|will follow|let me|I['\u2019]m going to" +
+  "|I am going to)\\b" +
   "|^\\W*(?:blocked by|about to|preparing to|kicking off|starting|beginning|continuing|proceeding|loading" +
   "|opening|reading|scanning|inspecting|exploring|investigating|fetching|pulling|gathering|collecting" +
-  "|listing|enumerating|mapping|drilling|switching|targeting)\\b", "i");
+  "|listing|enumerating|mapping|drilling|switching|targeting|pulled|started|will(?! not\\b)|plan to" +
+  "|(?:broader|initial|targeted) (?:grep|pass|scan))\\b", "i");
 
 function isReview(result, changed, repoDir) {
   const findings = Array.isArray(result.findings) ? result.findings : [];
@@ -585,7 +591,12 @@ function selfCheck() {
     [true, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Block. I will not approve this." }],
     [false, { verdict: "needs-attention", findings: [{ file: "src/A.java", line_start: 1, line_end: 1 }], summary: "Preparing to inspect the exact code." }],
     [false, { verdict: "approve", findings: [], summary: "Gathering evidence before issuing findings." }],
-    [true, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Blocking issues found. Reading the diff twice shows a race." }]
+    [true, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Blocking issues found. Reading the diff twice shows a race." }],
+    [false, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Pulled the diff and will now map all callers." }],
+    [false, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Initial scan matches the cited lines. Next validating the defaults." }],
+    [false, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Will verify the path claims against the codebase." }],
+    [false, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Process note only. Real findings will follow after repo inspection." }],
+    [true, { verdict: "needs-attention", findings: [{ file: "src/A.java" }], summary: "Do not ship. Missing data is still an alarm and will now page." }]
   ];
   const bad = cases.filter(([want, result]) => isReview(result, changed, repoDir) !== want).map((c) => JSON.stringify(c));
   let count = cases.length;
