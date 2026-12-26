@@ -32,7 +32,6 @@ Exits 0 only when every allowed command was seen to run and none is a finding.
 import fcntl
 import os
 import re
-import resource
 import select
 import shlex
 import shutil
@@ -47,7 +46,7 @@ MARKER = "zzpwn"   # a program name no template would run by accident
 BEGIN = "zzbegin"  # runs before each command, so a replay that never started shows
 SEP = "\x1e"       # record separator in the stub log
 XT = "XT"          # sh -x prefix tag
-TRACE_MAX = 1 << 20   # bytes: an endless loop of builtins writes 45 MB of trace in a second
+TRACE_MAX = 1 << 20   # bytes of sh -x output: an endless loop of builtins fills the memory in seconds
 _ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 _KEYWORDS = frozenset(("for", "case", "select", "[[", "((", "while", "until", "if", "!", "{", "}"))
 _SYSTEM_BIN = ("", "/bin", "/usr/bin", "/sbin", "/usr/sbin")
@@ -133,7 +132,6 @@ class Shell:
         self.stub = os.path.join(self.work, "stub.sh")
         self.log = os.path.join(self.work, "trace.log")
         self.rc = os.path.join(self.work, "rc")
-        self.err = os.path.join(self.work, "err")
         self.cwd = os.path.join(self.work, "cwd")
         self.env = {"PATH": self.shims, "HOME": self.cwd, "TMPDIR": self.work, "PS4": f"+{XT} "}
         os.makedirs(self.shims)
@@ -155,10 +153,9 @@ class Shell:
                     pass
         seen = self.run(f"ls canary; {MARKER} canary")[0]
         if seen != ["ls", MARKER]:
-            with open(self.err, errors="replace") as f:
-                raise SystemExit(f"the stubs should have seen ls and {MARKER}, and saw {seen}: the sandbox or the "
-                                 f"stubs do not work here with {SHELL}, so a clean result would mean nothing. "
-                                 f"It said: {f.read()[-300:]!r}")
+            raise SystemExit(f"the stubs should have seen ls and {MARKER}, and saw {seen}: the sandbox or the stubs "
+                             f"do not work here with {SHELL}, so a clean result would mean nothing. "
+                             f"It said: {self.trace[-300:]!r}")
 
     def profile(self):
         retval = ("(version 1)\n(allow default)\n(deny network*)\n"
@@ -182,23 +179,37 @@ class Shell:
             retval = False
         return retval
 
-    def ended(self, proc, alive, timeout):
-        """Whether the shell and all that it left in the background ended in time. Each of these processes
-        holds the other end of the pipe `alive`. What did not end is killed, or its records would land in
-        the next command's log. By session, because a job under `set -m` has a process group of its own."""
-        deadline, retval = time.monotonic() + timeout, True
-        while not select.select([alive], [], [], 0.2)[0] or proc.poll() is None:
-            if time.monotonic() < deadline:
+    def watch(self, proc, alive, timeout):
+        """(the trace, why the replay was stopped, or None). Waits for the shell and for all that it left in
+        the background: each of these processes holds the other end of the pipe `alive`. A replay that is
+        stopped leaves none of them, or their records would land in the next command's log. They are killed
+        by session, because a job under `set -m` has a process group of its own."""
+        deadline, trace, why = time.monotonic() + timeout, b"", None
+        while True:
+            ready = select.select([alive, proc.stderr], [], [], 0.2)[0]
+            chunk = os.read(proc.stderr.fileno(), 1 << 16) if proc.stderr in ready else b""
+            if not chunk and alive in ready and proc.poll() is not None:
+                break
+            if not chunk:
                 time.sleep(0.001)
-                continue
-            retval = False
-            for pid in subprocess.run(["/bin/ps", "-A", "-o", "pid="], capture_output=True, text=True).stdout.split():
-                try:
-                    if os.getsid(int(pid)) == proc.pid:
-                        os.kill(int(pid), signal.SIGKILL)
-                except (ProcessLookupError, PermissionError):
-                    pass
+            if why is None:
+                trace += chunk
+                if len(trace) > TRACE_MAX:
+                    why = f"its trace is over {TRACE_MAX} bytes"
+                elif time.monotonic() > deadline:
+                    why = f"it did not end in {timeout} s"
+            if why:
+                self.kill(proc.pid)
+        retval = (trace, why)
         return retval
+
+    def kill(self, session):
+        for pid in subprocess.run(["/bin/ps", "-A", "-o", "pid="], capture_output=True, text=True).stdout.split():
+            try:
+                if os.getsid(int(pid)) == session:
+                    os.kill(int(pid), signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
 
     def run(self, command, rc=0, timeout=10):
         """(programs the stubs saw, first words sh -x reported, why this does
@@ -208,23 +219,22 @@ class Shell:
         open(self.log, "w").close()
         with open(self.rc, "w") as f:
             f.write(f"{rc}\n")
-        ended, (alive, low) = False, os.pipe()
+        alive, low = os.pipe()
         held = fcntl.fcntl(low, fcntl.F_DUPFD, 200)     # `exec 3>&1 4>&2` in a command must not close it
         os.close(low)
-        with open(self.err, "wb") as f:
-            try:
-                proc = subprocess.Popen(
-                    self.argv("-x", f"{BEGIN}\n{command}"), cwd=self.cwd, env=self.env, stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL, stderr=f, pass_fds=(held,), start_new_session=True,
-                    preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (TRACE_MAX, TRACE_MAX)))
-            except ValueError:      # a NUL byte cannot reach exec at all
-                proc = None
+        trace, missed = b"", None
+        try:
+            proc = subprocess.Popen(
+                self.argv("-x", f"{BEGIN}\n{command}"), cwd=self.cwd, env=self.env, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, pass_fds=(held,), start_new_session=True)
+        except ValueError:      # a NUL byte cannot reach exec at all
+            proc = None
         os.close(held)
         if proc:
-            ended = self.ended(proc, alive, timeout)
+            trace, missed = self.watch(proc, alive, timeout)
+            proc.stderr.close()
         os.close(alive)
-        with open(self.err, "rb") as f:
-            err = f.read().decode("utf-8", "replace")
+        self.trace = trace.decode("utf-8", "replace")
         execs = []
         raw = open(self.log, "rb").read().decode("utf-8", "replace")
         for rec in raw.split(SEP + "\0"):
@@ -234,7 +244,7 @@ class Shell:
             if parts:
                 execs.append(parts[0])
         xwords, traced = [], 0
-        for line in err.splitlines():
+        for line in self.trace.splitlines():
             m = re.match(r"^\++" + re.escape(XT) + " (.*)$", line)
             if not m or m.group(1) == BEGIN:
                 continue
@@ -248,13 +258,8 @@ class Shell:
             if toks and toks[0] not in _KEYWORDS:
                 xwords.append(toks[0])
         begun, execs = execs[:1] == [BEGIN], execs[1:]
-        missed = None
-        if not ended:
-            missed = f"it did not end in {timeout} s"
-        elif os.path.getsize(self.err) >= TRACE_MAX:
-            missed = f"its trace was cut at {TRACE_MAX} bytes"
-        elif not (begun and (execs or traced)):
-            missed = "nothing of it was seen to run"
+        if not (begun and (execs or traced)):
+            missed = missed or "nothing of it was seen to run"
         retval = (execs, xwords, missed)
         return retval
 

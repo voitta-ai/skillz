@@ -105,7 +105,8 @@ python3 -m venv .venv                                # -I does not see user inst
 Replace `gate()` with a call into your gate that returns
 `(allowed, set_of_judged_program_names)`, or import the module and pass your
 function to `main(gate_fn)`. Set `SHELL` to the shell your gate fronts. It was
-tried with sh, bash, zsh, dash and ksh in `/bin`.
+tried with sh, bash, zsh and dash in `/bin`. In ksh, every redirection is a false
+finding, because its trace prints `1>` as a line of its own.
 
 A corpus has one command per line, written as
 `cmd.encode("unicode_escape").decode()`. That keeps newlines, control bytes,
@@ -117,7 +118,7 @@ is a finding. Look at the count of allowed commands too, because a gate that
 refuses everything exits 0 as well. The script refuses to start unless a canary
 command reaches the stubs. It reports as `UNSEEN`, with the reason, an allowed
 command that the shell cannot parse to its end, that did not end in 10 seconds,
-whose trace was cut at 1 MB, or of which nothing was seen.
+whose trace grew over 1 MB, or of which nothing was seen.
 
 The script implements the core oracle only: allowed, and a program ran that
 was not judged. The unread-flag signal, corpus deduplication, glob seeding and
@@ -176,9 +177,12 @@ own error lines, that a project should build.
   of a pipe, and the replay is over when all have closed it. Use a high descriptor
   number for it, because commands reuse 3 and 4. Kill what is left by session: a
   job under `set -m` has a process group of its own.
-- **Cap the trace.** One allowed `while :; do echo hi; done` wrote 912 MB in two
-  replays of 10 seconds, and all of it was read into memory. A size limit on the
-  trace file (`RLIMIT_FSIZE`) ends such a loop at once.
+- **Cap the trace by reading it.** One allowed `while :; do echo hi; done` took
+  the first version 104 seconds and 1.6 GB of memory. Read the trace from a pipe,
+  and stop the replay when it grows too long. A limit on file sizes
+  (`RLIMIT_FSIZE`) looks simpler and is wrong here. The command and the stubs
+  inherit it, so it also cuts the stubs' log, or kills the shell before it reaches
+  the program that matters, and then the replay reads as clean.
 - **An exception from the gate is not a refusal.** Count it as a finding, or a
   gate that raises on everything passes with zero grants.
 - **Match options to one judged segment, not to the verb.** Pooling options
