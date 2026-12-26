@@ -20,7 +20,7 @@ description: |
   degenerate-output shapes (plan-only "zero findings", quiet background-launch
   failure) to judge before posting.
 author: Claude Code
-version: 1.12.0
+version: 1.13.0
 date: 2026-12-26
 source: https://github.com/voitta-ai/skillz
 source_file: skills/codex-adversarial-pr-review/SKILL.md
@@ -569,6 +569,15 @@ PR shows what was raised and why it was dropped.
    plan ("Plan: inspect diff"), at line 1 of a path that can be real, which is
    how such an answer passed both rules. 70 more saved answers match, 36 of
    them with a finding. All 70 were read, and each only announces the work.
+
+   Since 1.13.0 it knows two more forms: a step that is done with the work still
+   to come ("Pulled the diff and will now map all callers"), and what "we" will
+   do. That example passed 1.12.0 with three findings on a real file, although it
+   had yet to read the callers. 11 more of 1,290 saved answers match, 7 of them
+   with a finding, 3 of these on a path that looks like a file. All 11 were read,
+   and each only announces the work. The list of openers will never be complete.
+   Almost every finished review opens with its verdict ("Do not ship", "No-ship",
+   "Ship"), so read the first sentence yourself before you post.
 
    The 1.8.0 rule also catches a variant that the grep below misses, because it
    is not zero findings: the model's preamble returned as the one "finding", on
