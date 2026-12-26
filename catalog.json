@@ -661,6 +661,18 @@
       "summary": "Prove nothing consumes a Secrets Manager secret before a terraform destroy: per-resource CloudTrail lookup + GetSecretValue-vs-metadata classification, minus your own terraform refresh -- because a populated LastAccessedDate is NOT evidence of use (a secret with zero GetSecretValue still reports one)"
     },
     {
+      "name": "shell-gate-differential-testing",
+      "path": "skills/shell-gate-differential-testing/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Find bypasses in a parser-based shell command gate by running it and the real shell side by side, with stubbed programs inside sandbox-exec.",
+      "files": [
+        "scripts/execdiff.py"
+      ]
+    },
+    {
       "name": "session-transcript-mining",
       "path": "skills/session-transcript-mining/SKILL.md",
       "hosts": [
@@ -1679,6 +1691,7 @@
         "rxjava-dofinally-terminal-then-finally-test-race",
         "secretsmanager-prove-no-consumer-before-destroy",
         "session-transcript-mining",
+        "shell-gate-differential-testing",
         "slack-agent-cannot-wake-itself",
         "slack-app-token-rotation",
         "slack-socket-mode-shared-app-token",
@@ -2482,6 +2495,19 @@
         "secretsmanager-prove-no-consumer-before-destroy"
       ],
       "summary": "Single-skill plugin: secretsmanager-prove-no-consumer-before-destroy."
+    },
+    {
+      "name": "shell-gate-differential-testing",
+      "claude_manifest": "plugins/shell-gate-differential-testing/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/shell-gate-differential-testing/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "shell-gate-differential-testing"
+      ],
+      "summary": "Single-skill plugin: shell-gate-differential-testing."
     },
     {
       "name": "session-transcript-mining",

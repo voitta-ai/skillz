@@ -362,6 +362,11 @@
       "description": "Audit ~/.claude/skills copies that shadow plugin-bundle skills: the three-directory model, the drift table, and the delete-vs-fork decision tree."
     },
     {
+      "name": "shell-gate-differential-testing",
+      "source": "./plugins/shell-gate-differential-testing/",
+      "description": "Single-skill plugin: shell-gate-differential-testing."
+    },
+    {
       "name": "session-transcript-mining",
       "source": "./plugins/session-transcript-mining/",
       "description": "Mine all local Claude Code session transcripts for skills: inventory, condense 26-90x, fan out miners, tier the findings, ship serially."
