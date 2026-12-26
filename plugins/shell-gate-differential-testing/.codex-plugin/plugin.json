@@ -1,6 +1,6 @@
 {
   "name": "shell-gate-differential-testing",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Find bypasses in a parser-based shell command gate by running it and the real shell side by side, with stubbed programs inside sandbox-exec.",
   "author": "voitta-ai",
   "homepage": "https://github.com/voitta-ai/skillz",
