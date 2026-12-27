@@ -792,6 +792,11 @@
       "description": "Decide what a publicly exposed API key still needs after the fact: a validity probe with controls, matching the key to its dashboard row without printing it, the exposure window from the repository's push history, usage attribution for LLM keys by context continuity, and resolving the alert with the evidence."
     },
     {
+      "name": "claude-code-safeguard-stop-forensics",
+      "source": "./plugins/claude-code-safeguard-stop-forensics/",
+      "description": "Read a Claude Code transcript by metadata to tell what a safety-classifier stop did to a session, without opening the flagged content: the rows involved, whether a model answered again after a stop, the reply rows that go missing, what the log cannot tell, and the ways through that Anthropic documents. Ships a script that lists the events and the replies after each."
+    },
+    {
       "name": "guarantee-path-census",
       "source": "./plugins/guarantee-path-census/",
       "description": "Review or finish a change whose deliverable is a rule, not a feature, by enumerating every path from input to the guarded output (immediate, batch, deferred, cross-process, staleness) instead of grading the decision point; seven construction rules and how to judge findings in this family."

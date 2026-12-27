@@ -1504,6 +1504,18 @@
       "summary": "Decide what a publicly exposed API key still needs after the fact: a validity probe with controls, matching the key to its dashboard row without printing it, the exposure window from the repository's push history, usage attribution for LLM keys by context continuity, and resolving the alert with the evidence."
     },
     {
+      "name": "claude-code-safeguard-stop-forensics",
+      "path": "skills/claude-code-safeguard-stop-forensics/SKILL.md",
+      "files": [
+        "scripts/safeguard_stops.py"
+      ],
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Read a Claude Code transcript by metadata to tell what a safety-classifier stop did to a session, without opening the flagged content: the rows involved, whether a model answered again after a stop, the reply rows that go missing, what the log cannot tell, and the ways through that Anthropic documents. Ships a script that lists the events and the replies after each."
+    },
+    {
       "name": "guarantee-path-census",
       "path": "skills/guarantee-path-census/SKILL.md",
       "hosts": [
@@ -1795,6 +1807,7 @@
         "gh-pr-edit-projects-classic-rest-fallback",
         "github-org-security-baseline-rollout",
         "leaked-api-key-post-exposure-triage",
+        "claude-code-safeguard-stop-forensics",
         "guarantee-path-census",
         "failing-test-break-commit-bisect",
         "llm-traffic-record-replay",
@@ -3858,6 +3871,19 @@
         "leaked-api-key-post-exposure-triage"
       ],
       "summary": "Single-skill plugin: leaked-api-key-post-exposure-triage."
+    },
+    {
+      "name": "claude-code-safeguard-stop-forensics",
+      "claude_manifest": "plugins/claude-code-safeguard-stop-forensics/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/claude-code-safeguard-stop-forensics/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "claude-code-safeguard-stop-forensics"
+      ],
+      "summary": "Single-skill plugin: claude-code-safeguard-stop-forensics."
     },
     {
       "name": "guarantee-path-census",
