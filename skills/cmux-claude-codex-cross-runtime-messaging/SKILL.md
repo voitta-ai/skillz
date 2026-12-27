@@ -14,8 +14,8 @@ description: |
   Encodes the transport order (`cmux agent message` toward a Claude tab,
   `codex queue --thread` toward a live Codex session, keystroke injection with
   cmux send + send-key Enter as the last resort), reading a pane with
-  `cmux read-screen`, the self-naming step for tabs, explicit xs logging for
-  the Codex side, and where each log lives.
+  `cmux read-screen`, the self-naming step for tabs, explicit `xs log` lines
+  for what the hook cannot see, and where each log lives.
 author: Claude Code
 version: 1.2.0
 date: 2026-12-27
@@ -62,14 +62,17 @@ codex-cli 0.154.0, one run each:
    ```bash
    cmux agent message <surface-ref> --from <my-tab-title> --json "text"   # `-` reads stdin
    cmux agent message --reply-to <message-id> "text"
-   cmux agent inbox --json     # every message: state, delivered_via, in_reply_to
+   cmux agent inbox --json     # state, delivered_via, in_reply_to; newest first
    ```
-   The help text says that `--from` defaults to the workspace title, which
-   every tab of the workspace shares, so pass the tab's own title. An idle
-   Claude Code tab took its message within about a second (0.1 to 1.2 s over
-   three messages, `"delivered_via": "claude.wake"`), and its reply was in the
-   inbox 41 s after the send. A Codex session sent two messages this way with
-   exit 0; it ran with `sandbox_mode = "danger-full-access"`.
+   The cmux doc gives the inbox as the latest 50 messages; `--limit <n>`,
+   `--state` and `--surface` are in its help. The default was not tested: the
+   install held fewer than 50. The help text says that `--from` defaults to
+   the workspace title, which every tab of the workspace shares, so pass the
+   tab's own title. An idle Claude Code tab took each of two messages within a
+   second (0.1 s and 0.6 s, `"delivered_via": "claude.wake"`), and its reply
+   to the first was in the inbox 40 s after that send. A Codex session sent
+   two messages this way with exit 0; it ran with
+   `sandbox_mode = "danger-full-access"`.
 2. **Claude -> Codex: `codex queue`.** Codex CLI (0.154.0 and 0.160.1) can
    queue a message into a live session by UUID or exact session name:
    ```bash
@@ -95,6 +98,20 @@ codex-cli 0.154.0, one run each:
    `scripts/pp-send` implements this route: one Bash helper per message logs
    to `xs`, appends to a shared transcript, then types the text into the
    peer's surface and presses Enter.
+
+Routes 1 and 2 put nothing in the `xs` traffic log. Its hook matches the
+`SendMessage` tool only, and `scripts/pp-send` (route 3) is the one helper
+here that runs `xs log`. Route 1 keeps its own record,
+`cmux agent inbox --json`. Route 2 prints only its `Queued message <id>` line.
+For a line in `xs`, run what `pp-send` runs:
+
+```bash
+XS_NAME=<me> xs log send --to <peer> --kind Q --topic "<text>"        # a question
+XS_NAME=<me> xs log answered --to <peer> --kind RE --topic "<text>"   # a reply
+```
+
+This is read from the hook's matcher and from `pp-send`. The run could not
+check it: its machine had no `xs` installed.
 
 ### A `cmux agent message` to a Codex tab can stay `queued`
 
@@ -122,6 +139,13 @@ jq -r 'paths(type=="string" and test("cmux")) | map(tostring) | join(".")' ~/.co
 
 Not tested: whether a Codex session without the installed cmux hooks receives
 messages.
+
+The doc names one more hold, for every agent: "While the recipient is waiting
+on a human (a question, permission or plan prompt is open), delivery holds
+until that prompt is answered." Rule it out first with
+`cmux read-screen --surface <ref> --lines 9`. It was not the cause here: no
+read of the Codex pane, before or after its two turns, showed an open prompt
+of that kind.
 
 A busy Claude session does not get every message at its next step. The first
 reply reached it in mid-turn, one second after it was sent, as
@@ -183,8 +207,9 @@ were not re-run on 0.65.2.
 
 ## Verification
 
-- `xs recent` shows alternating `pinger -> ponger Q ping N` /
-  `ponger ok pinger RE pong N` lines with real names on both sides.
+- With `scripts/pp-send` (route 3): `xs recent` shows alternating
+  `pinger -> ponger Q ping N` / `ponger ok pinger RE pong N` lines with real
+  names on both sides.
 - `cmux tree --all` lists surfaces titled `pinger` and `ponger`.
 - Codex rollout has one `exec_command` per ping, exit 0; teammate JSONL has
   one Bash call per pong. Measured: ~10 s per round trip, 5 rounds in 50 s.
