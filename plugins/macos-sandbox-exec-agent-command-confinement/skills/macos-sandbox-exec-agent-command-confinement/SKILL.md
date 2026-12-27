@@ -17,15 +17,21 @@ description: |
   readable -- or `git ls-remote` hangs silently inside the profile (Homebrew's
   `credential.helper osxkeychain` waiting on a keychain prompt); (7) a
   `file-write*` regex deny protects files by name (`.git/config`, `hooks/`)
-  and an agent can install them anyway with `mv prebuilt_dir .git`.
+  and an agent can install them anyway with `mv prebuilt_dir .git`;
+  (8) granting all of `/dev` lets a command write the operator's terminal
+  (`/dev/tty*`) or read an attached disk image (`/dev/disk*`), or an agent
+  renames one of the sandbox's own write roots (cwd, worktrees, a cache, the
+  temp dir) and recreates it as a symlink the next command follows out of the
+  tree.
   Encodes the profile shape (allow-default + global write deny + read deny
-  under /Users and /Volumes + carve-outs), the ancestor `file-read-metadata`
-  rule that traversal needs, realpath everywhere, per-tenant allowances, the
-  fail-closed wrapper, the argv-in-logs trap, and the live tests that prove
+  under /Users, /Volumes and /dev + carve-outs), the ancestor
+  `file-read-metadata` rule that traversal needs, realpath everywhere,
+  per-tenant allowances, the unlink-deny that freezes a write root's own entry,
+  the fail-closed wrapper, the argv-in-logs trap, and the live tests that prove
   it.
 author: Claude Code
-version: 1.2.0
-date: 2026-11-18
+version: 1.3.0
+date: 2026-12-26
 source: Built for voitta-ai/shmobster #116 (sandbox per Slack channel), verified live on Darwin 25 against a real git worktree.
 source_file: skills/macos-sandbox-exec-agent-command-confinement/SKILL.md
 ---
@@ -73,10 +79,13 @@ this.
 (deny file-write*)
 (allow file-write* (subpath "<tree>") (subpath "<tree>.worktrees")
                    (subpath "<realpath of tempdir>") (subpath "/private/tmp")
-                   (subpath "/dev")
                    (subpath "<home>/.npm") (subpath "<home>/.cache")
                    (subpath "<home>/Library/Caches"))
-(deny file-read* (subpath "/Users") (subpath "/Volumes"))
+(deny file-write-unlink (literal "<tree>") (literal "<tree>.worktrees")
+                        (literal "<realpath of tempdir>")
+                        (literal "<home>/.npm") (literal "<home>/.cache")
+                        (literal "<home>/Library/Caches"))   ; after the allow, so it wins
+(deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/dev"))
 (allow file-read-metadata (literal "/Users") (literal "/Users/<me>")
                           (literal "/Users/<me>/g") ...)      ; every ancestor
 (allow file-read* (subpath "<tree>") (subpath "<tree>.worktrees")
@@ -85,6 +94,14 @@ this.
                   (subpath "<home>/.config/gh") (subpath "<home>/.nvm")
                   (subpath "<home>/.local")
                   <per-tenant allow_read entries>)
+; /dev, after the channel's own allows -- the std streams and /dev/fd, never the ttys:
+(allow file-read* (regex #"^/dev(/(stdin|stdout|stderr|random|urandom))?$"))
+(allow file-read* file-write* (regex #"^/dev/(null|zero|fd(/.*)?)$"))
+(deny  file-read* file-write* (regex #"^/dev/(tty[^.]|pty|console)"))
+(allow file-read* file-write* (literal "/dev/ptmx")
+       (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))
+(<deny if this process has a controlling terminal, else allow>
+       file-read* file-write* (literal "/dev/tty"))
 (deny file-read* file-write* (subpath "<tree>/<excluded>"))   ; last, so it wins
 ```
 
@@ -92,13 +109,37 @@ Decisions baked into that shape:
 
 - **Writes: deny everything, carve back.** The tree, its sibling
   `<tree>.worktrees/` (branch worktrees live next to the repo, not under it),
-  the temp dir, `/dev` (`/dev/null`, ttys), and the three caches the
-  toolchain fails without (`~/.npm` for npm's `_cacache`/`_logs`, `~/.cache`,
-  `~/Library/Caches`). Caches, not project data.
-- **Reads: deny under `/Users` and `/Volumes`, not just `$HOME`.**
+  the temp dir, and the three caches the toolchain fails without (`~/.npm` for
+  npm's `_cacache`/`_logs`, `~/.cache`, `~/Library/Caches`). Caches, not
+  project data. `/dev` has its own block above.
+- **Do not grant all of `/dev`; name the devices.** `(subpath "/dev")` looks
+  harmless and is not: it makes `/dev/tty*` writable, so a command can print to
+  (or inject keystrokes into) the operator's own terminal, and it leaves an
+  attached disk image's `/dev/disk*` / `/dev/rdisk*` readable -- the volume's
+  raw bytes, past the `/Volumes` deny, since those are block devices under
+  `/dev`. But the four literals `/dev/null /dev/zero /dev/random /dev/urandom`
+  are too few: a command legitimately uses `/dev/stdin|stdout|stderr`,
+  `/dev/fd/N` (process substitution `<(...)`, `tee /dev/stderr`,
+  `open('/dev/stdout')`, `curl -o /dev/stdout`), and a pty from `openpty`.
+  So grant the std streams and `/dev/fd` and a pty via `ptmx`+`ttys` by regex,
+  and deny `tty`/`pty`/`console` and the disk devices (the `/dev` block above).
+  `/dev/tty` is the one the process itself may hold: deny it when the host
+  process has a controlling terminal, else a command's own new pty cannot use
+  it. Measure which devices your toolchain opens before adding more.
+- **Freeze each write root's own entry.** `(allow file-write* (subpath
+  ROOT))` matches ROOT itself, so a command can rename or delete a write root
+  and recreate its path as a symlink; the next command's profile resolves the
+  root with `realpath` and grants the symlink's target, escaping the tree past
+  the read denies. Add `(deny file-write-unlink (literal ROOT))` for every
+  write root, after the allow so it wins: the root's directory entry can no
+  longer be removed, renamed, or `renameatx_np`-swapped, while writes to its
+  *contents* stay allowed and `mkdir <tree>.worktrees` and `git worktree
+  add`/`remove` are unaffected.
+- **Reads: deny under `/Users`, `/Volumes` and `/dev`, not just `$HOME`.**
   `/Users/Shared`, other users' homes, and every mounted drive are as far
   outside the tree as `~/Documents` is, and a mounted drive is where the data
-  someone did not mean to expose lives. The system roots (`/usr`,
+  someone did not mean to expose lives; `/dev` holds the disk devices that are
+  the same data by another path. The system roots (`/usr`,
   `/opt/homebrew`, `/Library`, `/System`, `/private/etc`) stay readable: the
   toolchain lives there and is the same for every tenant. This is the
   allow-default (blocklist) style; a deny-default allowlist is stronger but
@@ -139,11 +180,24 @@ def wrap(command, tenant):
     retval = [exe, "-p", profile(tenant), "/bin/sh", "-c", command]
     return retval
 
-subprocess.run(wrap(cmd, tenant), capture_output=True, text=True, cwd=tenant_cwd, timeout=...)
+subprocess.run(wrap(cmd, tenant), stdin=subprocess.DEVNULL,
+               capture_output=True, text=True, cwd=tenant_cwd, timeout=...)
 ```
 
 Never fall back to a bare shell when the sandbox is missing -- that is the
-one moment the confinement matters most. And: the profile is now *in argv*.
+one moment the confinement matters most.
+
+`stdin=subprocess.DEVNULL` is not optional. The seatbelt profile denies
+`/dev/tty` by path, but a child *inherits* the parent's open descriptors, and
+if the host process has a controlling terminal the child inherits a *readable*
+fd to it -- `ioctl(fd, TIOCSTI, c)` pushes characters into that terminal's
+input queue through an `O_RDONLY` or `O_RDWR` fd (it is refused on `O_WRONLY`),
+so the command types a command into the operator's shell, and stdin is exactly
+that readable fd. The profile cannot see an inherited fd; only closing stdin
+(and not inheriting a tty on stdout/stderr either) shuts it. Give the command
+no terminal.
+
+And: the profile is now *in argv*.
 `subprocess.TimeoutExpired.__str__` and similar quote argv, so a timeout log
 line becomes a screenful; log the fact ("timed out after Ns") and the
 scrubbed command, not `str(exc)`.
@@ -209,7 +263,41 @@ ls ~ ; ls /Users/Shared ; ls /Volumes     # reads outside: denied
 d=secret; cat $d/x                        # runtime-resolved excluded path: denied
 git status ; gh --version ; node --version # toolchain still runs
 echo ok > /tmp/probe                      # temp dir writable (via /private/tmp)
+echo x > /dev/null ; head -c1 /dev/urandom # needed devices: ok
+echo x > /dev/stdout ; echo x > /dev/stderr # std streams: ok
+bash -c 'cat <(echo x)'                   # process substitution (/dev/fd, needs bash): ok
+echo x > /dev/tty                         # operator terminal: denied -- but only if the host has a tty (else the rule is allow, and you get "Device not configured", not a denial)
+rmdir "$PWD"                              # remove the cwd root's own entry: denied (the old shape says "Directory not empty")
+mkdir .worktrees && git -C . worktree list # worktree ops under the root: ok
 ```
+
+Probe notes, each one measured wrong once:
+
+- **`cat <(echo x)` needs bash.** The wrapper runs `/bin/sh -c`, and `sh` has no
+  process substitution: `cat <(echo x)` is `syntax error near unexpected token '('`
+  under both shapes. Run it as `bash -c '...'` to exercise `/dev/fd`.
+- **`echo x > /dev/tty` only denies with a controlling terminal.** When the host
+  process has none the rule is `allow`, and the write fails with `Device not
+  configured` on both shapes -- which is not `Operation not permitted` and tells
+  the shapes apart not at all. Run it from a session with a tty.
+- **Probe a root's own entry with `rmdir`, not `mv`.** With the rule, `rmdir "$PWD"`
+  is `Operation not permitted`. Without it, it is `Directory not empty` and removes
+  nothing, as long as the tree holds something (the first line above has just
+  written `f` there); an empty tree it would remove. `mv "$PWD" "${TMPDIR}m"` moves
+  the tree away under a shape without the rule, and under the right shape it is
+  worse when the tree and the temp dir are on different volumes: the rename fails
+  as a cross-device link, not with `Operation not permitted`, so `mv` falls back to
+  copy and delete, and the rule stops only the removal of the root itself. The copy
+  sits in the temp dir, the tree is left empty, and the output still says `Operation
+  not permitted`. (With an excluded folder in the tree the copy fails on it first:
+  the tree survives and a partial copy is left in the temp dir.) `mv .` (`Invalid
+  argument` everywhere) and `mv "$PWD" "$PWD.bak"` (denied by the old profile too,
+  target outside every root) are the wrong probes as well.
+- **A raw disk device is not a clean probe.** `/dev/rdisk0` is `Operation not
+  permitted` under the new shape (the read-deny on `/dev` above) but `Permission
+  denied` by file mode under the old one, so the message differs; the real exposure
+  is an attached disk image, whose device its owner can read, and the `/dev`
+  read-deny above is what refuses it.
 
 If the symlink test is *allowed*, you gave the rule `/tmp` or another
 un-resolved path and it silently never matched.
@@ -285,6 +373,17 @@ Verify with both lists under the real profile: every rename/overwrite route
 refused, and the normal work the sandbox exists to allow (for git: edit,
 `add`, `commit`, `stash`, `checkout -b`, `gc`, `fetch`, a branch named
 `hooks`) still succeeds.
+
+The write roots themselves are the same trap one level up. `(allow file-write*
+(subpath ROOT))` matches ROOT's own entry, so a command can rename or delete a
+write root and recreate its path as a symlink; the next command's profile
+resolves the root with `realpath` and grants the symlink's target, out of the
+tree. That one is not a name regex, so the container freeze above does not
+reach it -- the fix is the `(deny file-write-unlink (literal ROOT))` in the
+profile shape, which freezes each root's directory entry while its contents
+stay writable. Measured on Darwin 27.2.0: `mv`/`rmdir`/`rm` of a root and a
+`renameatx_np` RENAME_SWAP all refused, writes inside the root and `git
+worktree add`/`remove` unaffected.
 
 ## References
 
