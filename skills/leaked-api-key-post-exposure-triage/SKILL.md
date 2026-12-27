@@ -57,7 +57,9 @@ below with a working key in public history.
 
 ### 1. Handle the key without printing it
 
-Keep it in a shell variable, compare hashes, print only verdicts.
+Keep it in a shell variable, compare hashes, print only verdicts. Steps 1 to 3
+need `k` in one shell. An agent's next tool call is a new shell, so repeat the
+extraction at the top of each call that uses `k`.
 
 ```bash
 fp() { printf '%s' "$1" | shasum -a 256 | cut -c1-12; }
@@ -85,15 +87,24 @@ error messages. The status alone can be the same in every case.
 ```bash
 probe() { printf 'Authorization: Bearer %s\n' "$1" \
   | curl -sS -m 30 -o "$2" -w '%{http_code}\n' -H @- "$URL"; }
-curl -sS -m 30 -o none.json -w '%{http_code}\n' "$URL"   # control: no header
-probe "$MADE_UP_KEY" fake.json                           # control: right shape, cannot exist
-probe "$k" leaked.json
-probe "$KNOWN_GOOD_KEY" good.json                        # positive control
-jq -r '.error.message // "no error"' none.json fake.json leaked.json good.json
+if [ -z "$k" ] || [ -z "$MADE_UP_KEY" ]; then echo "k or MADE_UP_KEY is empty: no probe"
+elif d=$(mktemp -d); then
+  curl -sS -m 30 -o "$d/none" -w '%{http_code}\n' "$URL"   # control: no header
+  probe "$MADE_UP_KEY" "$d/fake"                           # control: right shape, cannot exist
+  probe "$k" "$d/leaked"
+  probe "$KNOWN_GOOD_KEY" "$d/good"                        # positive control
+  jq -r '.error.message // "no error"' "$d/none" "$d/fake" "$d/leaked" "$d/good"
+  rm -rf "$d"
+fi
 ```
 
+The four statuses print first, then the four messages, in the order of the
+calls.
+
 `probe ""` is not the no-header control. It still sends the header and gets an
-answer of its own.
+answer of its own. In a new shell `k` and `MADE_UP_KEY` are both empty, both
+get that answer, and that reads as the first row below. So the snippet refuses
+to probe without them.
 
 | The leaked key's message | Meaning |
 |---|---|
@@ -105,9 +116,9 @@ Either way, if the known-good key does not return 200, the probe is unproven.
 positive control is the one that gets skipped, and it can fail: in the run
 behind this skill the second key chosen as the control was dead too.
 
-The last line prints messages only. The 200 body of a key-info endpoint can
-carry a label of the key, so look at its fields before you print one, and
-remove the body files when you are done.
+The `jq` line prints messages only, and the bodies are deleted with the
+temporary directory. The 200 body of a key-info endpoint can carry a label of
+the key, so look at its fields before you print one.
 
 OpenRouter: `GET https://openrouter.ai/api/v1/key`. Every failing case is a
 401, and only the message tells them apart:
@@ -115,8 +126,9 @@ OpenRouter: `GET https://openrouter.ai/api/v1/key`. Every failing case is a
 | Request | `.error.message` |
 |---|---|
 | no header | `No cookie auth credentials found` |
-| header with an empty value, or the string `null` | begins `No API key in the Authorization header` |
-| a value that is not key-shaped | `Missing Authentication header` |
+| header with an empty value, or the word `null` or `undefined` | begins `No API key in the Authorization header` |
+| a value that starts with `sk-` without the provider's prefix | begins `Invalid API key: this is not an OpenRouter API key` |
+| another value that is not key-shaped, such as `hello-world` | `Missing Authentication header` |
 | a made-up key, and a revoked key | `User not found.` |
 
 `printf 'sk-or-v1-%064d' 0` builds a made-up key of the right shape. The
