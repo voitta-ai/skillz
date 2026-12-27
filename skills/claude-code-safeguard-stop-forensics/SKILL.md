@@ -35,6 +35,7 @@ stopped by them. The screen shows the stop. It does not show what came of it:
   moves to another model.
 - The session moves to the fallback model. That model works, or it refuses
   too, and then nothing is left to try.
+- The category has no fallback. The refusal stands.
 
 The session that investigates has a problem of its own. The classifiers check
 "everything the model reads", so opening the stopped session's prompts,
@@ -52,14 +53,19 @@ replies or tool results can stop the investigator too.
 ### 1. Read the transcript by metadata only
 
 The transcript is `~/.claude/projects/<cwd-slug>/<session-id>.jsonl`. Print
-named fields only: row type, subtype, time, model, tool name, sizes, and the
-`content` of `type: system` rows, which is Claude Code's own notice. Never
-print a whole row:
+named fields only: row type, subtype, time, model, tool name and sizes. Print
+the `content` of a `type: system` row only when it holds the notice text of
+section 2. Never print a whole row:
 
 - Prompts, replies, commands and tool results are what was flagged.
-- `queue-operation` rows hold typed prompts in `content`.
+- Not every `type: system` row is a notice. `subtype: away_summary` holds a
+  summary of what happened while the user was away. `subtype: local_command`
+  holds a slash command with its arguments, or its output.
+- `queue-operation` rows hold typed prompts in `content`. `last-prompt` rows
+  hold the last prompt, or the start of it, in `lastPrompt`.
 - Rows with no `timestamp` hold account and organization ids, and
-  `api-request` rows hold an `account` field.
+  `api-request` rows hold an `account` field. `api-request-blob` rows hold
+  the messages of a request.
 
 ```bash
 python3 scripts/safeguard_stops.py ~/.claude/projects/<cwd-slug>/<session-id>.jsonl
@@ -67,8 +73,9 @@ python3 scripts/safeguard_stops.py ~/.claude/projects/<cwd-slug>/<session-id>.js
 
 It prints one line per event, with the seconds since the last API request and
 the number of replies that came after the event. Totals and a state line
-follow. The session that wrote this skill read two stopped transcripts this
-way, and its own transcript holds no safeguard event.
+follow. Two sessions read the stopped transcripts this way, and neither was
+stopped in category `cyber`. One of them was stopped later in another
+category (sequence 6).
 
 ### 2. Know the rows
 
@@ -80,28 +87,32 @@ Seen on Claude Code 2.1.358. These formats are not documented.
 | `type: user`, `isMeta: true`, right after that notice | What the model is told: "Your response above was stopped by a safety classifier ... Do not produce that content again, even reworded." |
 | `type: assistant`, `message.stop_reason: "refusal"`, `message.stop_details.category` | The stopped reply. It holds an empty thinking block and no text. |
 | `type: system`, `subtype: model_refusal_fallback`, with `originalModel`, `fallbackModel`, `apiRefusalCategory`, `retractedMessageUuids` | The session moved to the fallback model. |
-| `type: system`, `subtype: model_refusal_no_fallback` | The fallback model refused. Claude Code tries nothing else. |
+| `type: system`, `subtype: model_refusal_no_fallback`, with `originalModel` and `apiRefusalCategory` | A refusal with no fallback to try: the fallback model refused, or the category has no fallback. Claude Code tries nothing else. |
 | `type: assistant`, `isApiErrorMessage: true`, `message.model: "<synthetic>"` | The error text the user saw. It also carries `stop_reason: "refusal"`, so leave it out of a count of stopped replies. |
 | `type: api-request` | A request was sent. The time from it to the event is the only timing evidence. |
 
-The 2.1.358 program holds three endings for the notice: `continuing once with
-that noted`, `continuing with some tool output left out` and `for visual
-content`. Only the first was seen in a transcript.
+The 2.1.358 program holds three forms of the notice. After `above` it reads
+`· continuing once with that noted`,
+`· continuing with some tool output left out` or
+`for visual content · continuing once with that noted`. Only the first was
+seen in a transcript.
 
 ### 3. See what followed each stop
 
 The notice says that Claude Code goes on. Whether a reply came is a separate
 fact. Count the replies after each event: `replies after it` in the output.
 
-Sequences seen in two sessions:
+Sequences seen in three sessions:
 
 1. Stop, notice, one more try, and the try works. Seen twice in one session,
    hours apart.
 2. Stop, notice, one more try, and nothing more is stored: no reply, no
    refusal row, no move. The session waits for a prompt, and the reply to
    that prompt is stopped the same way. Seen three times in a row in one
-   session, over three and a half hours. Prompts of 15, 24 and 8 characters
-   were stopped within six seconds.
+   session, within three and a half hours. Prompts of 15, 24 and 8 characters
+   were stopped within six seconds. The three prompts have the same
+   `parentUuid`: each of the last two took the place of the prompt before
+   it. The turn that was stopped first stayed in the conversation.
 3. Stop, notice, one more try, then `model_refusal_fallback`: the session
    moves to the fallback model. Seen once, 4.5 s after the try was sent. The
    fallback model then worked for 1 h 47 min.
@@ -112,9 +123,16 @@ Sequences seen in two sessions:
    `model_refusal_no_fallback`. Seen six times in one session, each within
    five seconds of the request. Prompts of 2, 19 and 37 characters were among
    them.
+6. On a first model, with no move before it: stop, notice, one more try,
+   then `model_refusal_no_fallback`. Seen twice in 13 s in a third session,
+   category `reasoning_extraction`. New since the previous reply: a typed
+   prompt of 108 characters, about 1,000 characters that a hook added to it,
+   and a `Bash` result of about 300. The input that came next was refused
+   too.
 
-Both sessions ended on a refusal by the fallback model. In sequences 2 and 5
-a model that had stopped one reply stopped every later prompt in that
+Two sessions ended on a refusal by the fallback model. The third was read
+while it stood at a refusal with no fallback to try. In sequences 2, 5 and 6
+a model that had stopped one reply stopped every later input in that
 conversation, whatever its length. In sequence 1 the model answered again.
 Anthropic's page says: "Sending the same request to the same model usually
 returns another refusal. So does adding turns to a conversation that still
@@ -130,7 +148,8 @@ holds the declined turn."
   output of a script. Neither shows a cause.
 - **Whether the check acted on the request or on the reply.** Stops came
   26 s to 204 s after the request on one model, 1.6 s to 6.0 s on another and
-  0.6 s to 3.4 s on the fallback model.
+  0.6 s to 3.4 s on the fallback model. The two `reasoning_extraction` stops
+  came 4.6 s and 5.1 s after the request.
 - **Whether a stop came before any output.** Thinking text is usually not
   stored: 223 of 1,147 thinking blocks held text on one model, 4 of 188 on
   another and 0 of 154 on the third. So an empty thinking block is in
@@ -155,23 +174,33 @@ holds the declined turn."
 
 ### 6. Report the ways through
 
-What the two sessions showed:
+What the sessions showed:
 
 - A move to the fallback model helped once, with 1 h 47 min of work, and
   failed once, with a refusal 4 s after the move.
+- A new prompt in place of the stopped one did not help. Two such prompts
+  were stopped within six seconds (sequence 2). The turn that was stopped
+  first was still in the conversation.
 - A new session is a cleared history. One worked for six hours with three
   stops, and then ended as in sequence 4.
+- `/feedback` was run in two sessions, each time after a refusal by the
+  fallback model. A `subtype: local_command` row holds the command name.
 
-What Anthropic documents, and neither session tried:
+What Anthropic documents:
 
-- Press Esc twice or run `/rewind` to go back to before the flagged turn, and
-  "take a different approach".
+- Press Esc twice or run `/rewind` "to step back to a checkpoint before the
+  turn that triggered the flag, then take a different approach". The prompts
+  of sequence 2 went back one prompt only.
 - At the question before a move, "edit the prompt and retry" is the other
-  choice.
+  choice. The rows cannot tell this from a rewind.
 - After a move the session stays on the fallback model, and `/model` returns
   it to the first one. Then "the same safeguards may cause Claude to fall
   back again if your original request is still part of the conversation.
   Editing your previous message before retrying often helps."
+- A `reasoning_extraction` refusal "needs a different prompt, not a different
+  model". The error reference says to reword "any instruction that asks
+  Claude to write out its thinking or reasoning verbatim or in a fixed
+  format", in the prompt or in a customization such as CLAUDE.md or a skill.
 - Security work that the classifiers block: the Cyber Verification Program.
   Its page says review and patching of known issues need no program.
 - `/feedback` reports a false positive.
@@ -207,16 +236,17 @@ here.
 
 ## Notes
 
-- Evidence: two sessions on one machine, Claude Code 2.1.358, category
-  `cyber` in every event.
+- Evidence: three sessions on one machine, Claude Code 2.1.358. Category
+  `cyber` in every event of two of them, `reasoning_extraction` in the third.
 - Related: `claude-transcript-permission-mining` counts permission outcomes
   from the same files. `session-transcript-mining` condenses transcripts.
 
 ## References
 
 - [Error reference: safety measures flagged a cybersecurity topic](https://code.claude.com/docs/en/errors#safety-measures-flagged-a-cybersecurity-topic)
+- [Error reference: safeguards flagged a request for Claude's reasoning](https://code.claude.com/docs/en/errors#safeguards-flagged-a-request-for-claudes-reasoning)
 - [Automatic model fallback](https://code.claude.com/docs/en/model-config#automatic-model-fallback)
-- [Refusals and fallback](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback)
+- [Refusals and fallback](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback): the sentence on `reasoning_extraction` quoted in section 6
 - [Refusal responses](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/responses): the two sentences quoted in section 3, and the one on compaction
 - [Why Claude switched models in your conversation with Fable models](https://support.claude.com/en/articles/15363606): "everything the model reads"
 - [Why Claude switched models in your conversation with Opus models](https://support.claude.com/en/articles/16049681): the sentences quoted in section 6

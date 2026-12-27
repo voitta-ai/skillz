@@ -142,7 +142,10 @@ def state(events):
         if last["replies"]:
             retval = "the session went on: %d replies after the last safeguard event" % last["replies"]
         elif last["kind"] == DEAD:
-            retval = "no reply since the fallback model refused; expect later prompts in this conversation to be refused too"
+            # with no move before it, the first model refused in a category that has no fallback
+            moved = any(event["kind"] == MOVE for event in events)
+            who = "the fallback model refused" if moved else "a refusal with no fallback to try"
+            retval = "no reply since %s; expect later prompts in this conversation to be refused too" % who
         elif last["kind"] == MOVE:
             retval = "moved to the fallback model, and no reply from it is in the file"
         else:
@@ -203,7 +206,8 @@ def selfcheck():
     assert state(collect([part_one, notice, {"type": "api-request"}])["events"]) == "no reply has followed the last stop"
     assert state(collect([notice, part_one, part_two])["events"]).startswith("the session went on: 1 replies")
     assert state(collect([notice, move])["events"]).startswith("moved to the fallback model")
-    assert state(collect([move, part_two, notice, dead, shown])["events"]).startswith("no reply since")
+    assert state(collect([move, part_two, notice, dead, shown])["events"]).startswith("no reply since the fallback model")
+    assert state(collect([part_two, notice, dead, shown])["events"]).startswith("no reply since a refusal with no fallback")
 
 
 def main(argv):
