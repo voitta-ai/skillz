@@ -17,15 +17,21 @@ description: |
   readable -- or `git ls-remote` hangs silently inside the profile (Homebrew's
   `credential.helper osxkeychain` waiting on a keychain prompt); (7) a
   `file-write*` regex deny protects files by name (`.git/config`, `hooks/`)
-  and an agent can install them anyway with `mv prebuilt_dir .git`.
+  and an agent can install them anyway with `mv prebuilt_dir .git`;
+  (8) granting all of `/dev` lets a command write the operator's terminal
+  (`/dev/tty*`) or read an attached disk image (`/dev/disk*`), or an agent
+  renames one of the sandbox's own write roots (cwd, worktrees, a cache, the
+  temp dir) and recreates it as a symlink the next command follows out of the
+  tree.
   Encodes the profile shape (allow-default + global write deny + read deny
-  under /Users and /Volumes + carve-outs), the ancestor `file-read-metadata`
-  rule that traversal needs, realpath everywhere, per-tenant allowances, the
-  fail-closed wrapper, the argv-in-logs trap, and the live tests that prove
+  under /Users, /Volumes and /dev + carve-outs), the ancestor
+  `file-read-metadata` rule that traversal needs, realpath everywhere,
+  per-tenant allowances, the unlink-deny that freezes a write root's own entry,
+  the fail-closed wrapper, the argv-in-logs trap, and the live tests that prove
   it.
 author: Claude Code
-version: 1.2.0
-date: 2026-11-18
+version: 1.3.0
+date: 2026-12-26
 source: Built for voitta-ai/shmobster #116 (sandbox per Slack channel), verified live on Darwin 25 against a real git worktree.
 source_file: skills/macos-sandbox-exec-agent-command-confinement/SKILL.md
 ---
@@ -73,14 +79,21 @@ this.
 (deny file-write*)
 (allow file-write* (subpath "<tree>") (subpath "<tree>.worktrees")
                    (subpath "<realpath of tempdir>") (subpath "/private/tmp")
-                   (subpath "/dev")
+                   (literal "/dev/null") (literal "/dev/zero")
+                   (literal "/dev/random") (literal "/dev/urandom")
                    (subpath "<home>/.npm") (subpath "<home>/.cache")
                    (subpath "<home>/Library/Caches"))
-(deny file-read* (subpath "/Users") (subpath "/Volumes"))
+(deny file-write-unlink (literal "<tree>") (literal "<tree>.worktrees")
+                        (literal "<realpath of tempdir>")
+                        (literal "<home>/.npm") (literal "<home>/.cache")
+                        (literal "<home>/Library/Caches"))   ; after the allow, so it wins
+(deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/dev"))
 (allow file-read-metadata (literal "/Users") (literal "/Users/<me>")
                           (literal "/Users/<me>/g") ...)      ; every ancestor
 (allow file-read* (subpath "<tree>") (subpath "<tree>.worktrees")
                   <the write roots again>
+                  (literal "/dev/null") (literal "/dev/zero")
+                  (literal "/dev/random") (literal "/dev/urandom")
                   (subpath "<home>/.gitconfig") (subpath "<home>/.gitignore_global")
                   (subpath "<home>/.config/gh") (subpath "<home>/.nvm")
                   (subpath "<home>/.local")
@@ -92,13 +105,31 @@ Decisions baked into that shape:
 
 - **Writes: deny everything, carve back.** The tree, its sibling
   `<tree>.worktrees/` (branch worktrees live next to the repo, not under it),
-  the temp dir, `/dev` (`/dev/null`, ttys), and the three caches the
-  toolchain fails without (`~/.npm` for npm's `_cacache`/`_logs`, `~/.cache`,
-  `~/Library/Caches`). Caches, not project data.
-- **Reads: deny under `/Users` and `/Volumes`, not just `$HOME`.**
+  the temp dir, the four character devices the toolchain needs
+  (`/dev/null`, `/dev/zero`, `/dev/random`, `/dev/urandom`), and the three
+  caches the toolchain fails without (`~/.npm` for npm's `_cacache`/`_logs`,
+  `~/.cache`, `~/Library/Caches`). Caches, not project data.
+- **Do not grant all of `/dev`.** `(subpath "/dev")` looks harmless and is
+  not: it makes `/dev/tty*` writable, so a command can print to the operator's
+  own terminal, and it leaves `/dev/disk*` / `/dev/rdisk*` readable, which is
+  the raw bytes of every mounted volume and attached disk image -- past the
+  `/Volumes` deny, since those are block devices under `/dev`. Grant the few
+  character devices by `literal` and deny-read the rest of `/dev` (below).
+  Measure which devices your toolchain actually opens before adding more.
+- **Freeze each write root's own entry.** `(allow file-write* (subpath
+  ROOT))` matches ROOT itself, so a command can rename or delete a write root
+  and recreate its path as a symlink; the next command's profile resolves the
+  root with `realpath` and grants the symlink's target, escaping the tree past
+  the read denies. Add `(deny file-write-unlink (literal ROOT))` for every
+  write root, after the allow so it wins: the root's directory entry can no
+  longer be removed, renamed, or `renameatx_np`-swapped, while writes to its
+  *contents* stay allowed and `mkdir <tree>.worktrees` and `git worktree
+  add`/`remove` are unaffected.
+- **Reads: deny under `/Users`, `/Volumes` and `/dev`, not just `$HOME`.**
   `/Users/Shared`, other users' homes, and every mounted drive are as far
   outside the tree as `~/Documents` is, and a mounted drive is where the data
-  someone did not mean to expose lives. The system roots (`/usr`,
+  someone did not mean to expose lives; `/dev` holds the disk devices that are
+  the same data by another path. The system roots (`/usr`,
   `/opt/homebrew`, `/Library`, `/System`, `/private/etc`) stay readable: the
   toolchain lives there and is the same for every tenant. This is the
   allow-default (blocklist) style; a deny-default allowlist is stronger but
@@ -209,6 +240,11 @@ ls ~ ; ls /Users/Shared ; ls /Volumes     # reads outside: denied
 d=secret; cat $d/x                        # runtime-resolved excluded path: denied
 git status ; gh --version ; node --version # toolchain still runs
 echo ok > /tmp/probe                      # temp dir writable (via /private/tmp)
+echo x > /dev/null ; head -c1 /dev/urandom # needed devices: ok
+echo x > /dev/tty                         # operator terminal: denied
+head -c1 /dev/rdisk0                       # raw disk bytes: denied
+mv . ../"$(basename "$PWD")".bak           # rename the cwd root: denied
+mkdir .worktrees && git -C . worktree list # worktree ops under the root: ok
 ```
 
 If the symlink test is *allowed*, you gave the rule `/tmp` or another
@@ -285,6 +321,17 @@ Verify with both lists under the real profile: every rename/overwrite route
 refused, and the normal work the sandbox exists to allow (for git: edit,
 `add`, `commit`, `stash`, `checkout -b`, `gc`, `fetch`, a branch named
 `hooks`) still succeeds.
+
+The write roots themselves are the same trap one level up. `(allow file-write*
+(subpath ROOT))` matches ROOT's own entry, so a command can rename or delete a
+write root and recreate its path as a symlink; the next command's profile
+resolves the root with `realpath` and grants the symlink's target, out of the
+tree. That one is not a name regex, so the container freeze above does not
+reach it -- the fix is the `(deny file-write-unlink (literal ROOT))` in the
+profile shape, which freezes each root's directory entry while its contents
+stay writable. Measured on Darwin 25: `mv`/`rmdir`/`rm` of a root and a
+`renameatx_np` RENAME_SWAP all refused, writes inside the root and `git
+worktree add`/`remove` unaffected.
 
 ## References
 
