@@ -1,0 +1,12 @@
+{
+  "name": "github-org-security-baseline-rollout",
+  "version": "1.0.0",
+  "description": "Turn on one security baseline (Dependabot alerts and security updates, secret scanning with push protection, private vulnerability reporting, CodeQL default setup, a default SECURITY.md) across a GitHub organization's repositories with per-repo REST calls: when to prefer that over an org security configuration, an audit that separates off from could-not-read, and what to re-read after an ok.",
+  "author": {
+    "name": "voitta-ai"
+  },
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}
