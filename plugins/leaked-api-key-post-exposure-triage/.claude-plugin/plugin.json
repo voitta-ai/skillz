@@ -1,0 +1,12 @@
+{
+  "name": "leaked-api-key-post-exposure-triage",
+  "version": "1.0.0",
+  "description": "Decide what a publicly exposed API key still needs after the fact: a validity probe with controls, matching the key to its dashboard row without printing it, the exposure window from the repository's push history, usage attribution for LLM keys by context continuity, and resolving the alert with the evidence.",
+  "author": {
+    "name": "voitta-ai"
+  },
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}

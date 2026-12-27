@@ -1495,6 +1495,15 @@
       "summary": "Turn on one security baseline (Dependabot alerts and security updates, secret scanning with push protection, private vulnerability reporting, CodeQL default setup, a default SECURITY.md) across a GitHub organization's repositories with per-repo REST calls: when to prefer that over an org security configuration, an audit that separates off from could-not-read, and what to re-read after an ok."
     },
     {
+      "name": "leaked-api-key-post-exposure-triage",
+      "path": "skills/leaked-api-key-post-exposure-triage/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Decide what a publicly exposed API key still needs after the fact: a validity probe with controls, matching the key to its dashboard row without printing it, the exposure window from the repository's push history, usage attribution for LLM keys by context continuity, and resolving the alert with the evidence."
+    },
+    {
       "name": "guarantee-path-census",
       "path": "skills/guarantee-path-census/SKILL.md",
       "hosts": [
@@ -1785,6 +1794,7 @@
         "llm-rubric-clause-collision",
         "gh-pr-edit-projects-classic-rest-fallback",
         "github-org-security-baseline-rollout",
+        "leaked-api-key-post-exposure-triage",
         "guarantee-path-census",
         "failing-test-break-commit-bisect",
         "llm-traffic-record-replay",
@@ -3835,6 +3845,19 @@
         "github-org-security-baseline-rollout"
       ],
       "summary": "Single-skill plugin: github-org-security-baseline-rollout."
+    },
+    {
+      "name": "leaked-api-key-post-exposure-triage",
+      "claude_manifest": "plugins/leaked-api-key-post-exposure-triage/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/leaked-api-key-post-exposure-triage/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "leaked-api-key-post-exposure-triage"
+      ],
+      "summary": "Single-skill plugin: leaked-api-key-post-exposure-triage."
     },
     {
       "name": "guarantee-path-census",
