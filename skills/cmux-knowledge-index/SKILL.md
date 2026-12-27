@@ -14,8 +14,8 @@ description: |
   each tab resumes (per-tab resumeBinding replay, no one-tab-per-session rule)
   and which claims in older notes no longer hold on cmux 0.64.25.
 author: Claude Code
-version: 1.0.1
-date: 2026-09-29
+version: 1.1.0
+date: 2026-12-27
 source: https://github.com/voitta-ai/skillz
 source_file: skills/cmux-knowledge-index/SKILL.md
 ---
@@ -52,7 +52,8 @@ which session a tab resumes, which is the root of most restore surprises.
 | A palette entry must ask for input, or its command landed in a Claude prompt | No skill yet. Palette commands cannot prompt. A `commands[]` entry with `command` is typed into the focused terminal; an action with `type: command` and `target: newTabInCurrentPane` opens a new tab, so prompt there (0.64.25 `CmuxConfigExecutor`). |
 | Something was seen "in some pane" | `cmux-search` |
 | Agent-to-agent traffic is invisible to the human | `cmux-cross-session-visibility` |
-| A Claude agent and a Codex agent must message each other | `cmux-claude-codex-cross-runtime-messaging` |
+| An agent must message the agent in another tab, or a Claude agent and a Codex agent must message each other | `cmux-claude-codex-cross-runtime-messaging`. On 0.65.2 send to a Claude tab with `cmux agent message` and to a Codex tab with `codex queue`. A `cmux agent message` to a Codex tab can stay `queued` and never arrive. |
+| A tab must be found by its title, or matched to the agent session in it | No skill yet. `cmux --json tree --all` gives each surface's `title`, `ref`, `id` and `tty` under its workspace's `title`; filter it with `jq`. `cmux sessions list` prints `<agent> <session-uuid> ... surface=<surface id>`, which joins on that `id`. `cmux find-window <query>` matches workspace titles, not tab titles (0.65.2). Tab titles repeat across workspaces, so filter on the workspace too. |
 | A `cmux.json` entry passes `cmux config doctor` but never shows | `cmux-config-silent-drop-triage` |
 | Every `node`/`claude` call fails on a missing `--require` file | `cmux-node-options-tmpdir-guard` |
 | A tmux-driving tool must work under cmux | `cmux-tmux-compat-gap-probe` |
