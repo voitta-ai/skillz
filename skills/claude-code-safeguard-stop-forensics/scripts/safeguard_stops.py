@@ -174,7 +174,9 @@ class OpenRun:
         self.fresh = []
         self.compacted = False
         self.model = None
+        self.models = {}
         self.stop = None
+        self.left = False
 
     def add(self, row, is_event):
         """Take in one row."""
@@ -186,6 +188,7 @@ class OpenRun:
             self.parents[uuid] = row.get("parentUuid") or row.get("logicalParentUuid")
             self.leaf = uuid
         if is_event:
+            self.left = False
             if self.stop is None:
                 self.stop = {"prompt": self.prompt, "fresh": self.fresh, "compacted": self.compacted,
                              "model": self.model}
@@ -193,7 +196,9 @@ class OpenRun:
         if ordinary_reply(row):
             self.stop = None
             self.fresh = []
+            self.left = False
             self.model = message_of(row).get("model")
+            self.models[uuid] = self.model
             for block in blocks_of(row):
                 if block.get("type") == "tool_use":
                     self.tools[block.get("id")] = block.get("name")
@@ -203,6 +208,8 @@ class OpenRun:
                 # a rewind left the stopped turn behind, so its stop says nothing about this branch
                 self.stop = None
                 self.fresh = []
+                self.left = True
+                self.model = self.last_model(uuid)
             self.prompt = {"uuid": uuid, "when": parse_time(row.get("timestamp")), "size": size_of(blocks_of(row))}
             self.prompts[uuid] = self.prompt
             self.compacted = False
@@ -223,6 +230,16 @@ class OpenRun:
             node = self.parents[node]
             if retval is None and node is None:
                 retval = False
+        return retval
+
+    def last_model(self, node):
+        """Return the model of the nearest reply before node on its branch, or None."""
+        retval = None
+        seen = set()
+        while node and node not in seen and retval is None:
+            seen.add(node)
+            retval = self.models.get(node)
+            node = self.parents.get(node)
         return retval
 
     def back(self):
@@ -340,7 +357,10 @@ def report(path, found, unparsed):
     if unparsed:
         print("  note: %d line(s) could not be parsed; every count can be too low" % unparsed)
     if found["rows"]:
-        print("  state: %s" % state(found["events"]))
+        standing = state(found["events"])
+        if found["run"].left:
+            standing = "a rewind left the stopped turn behind; no reply and no stop has followed the new prompt yet"
+        print("  state: %s" % standing)
         for line in advice(found["run"]):
             print("  %s" % line)
     else:
@@ -385,6 +405,8 @@ def selfcheck():
     moved = dict(later, uuid="p3", parentUuid=None, message={"content": "other"})
     lines_moved = advice(collect([ask, call, result, notice, moved, dead])["run"])
     assert "5 chars, 1 back from the end" in lines_moved[1]
+    assert not any("last model" in line for line in lines_moved)
+    assert collect([ask, call, result, notice, moved])["run"].left
     filler = {"type": "assistant", "message": {"id": "m3", "model": "<synthetic>", "stop_reason": "stop_sequence"}}
     assert advice(collect([ask, call, result, notice, later, dead, filler])["run"]) == lines
 
