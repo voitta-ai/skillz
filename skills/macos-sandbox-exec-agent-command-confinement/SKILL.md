@@ -267,7 +267,7 @@ echo x > /dev/null ; head -c1 /dev/urandom # needed devices: ok
 echo x > /dev/stdout ; echo x > /dev/stderr # std streams: ok
 bash -c 'cat <(echo x)'                   # process substitution (/dev/fd, needs bash): ok
 echo x > /dev/tty                         # operator terminal: denied -- but only if the host has a tty (else the rule is allow, and you get "Device not configured", not a denial)
-mv "$PWD" "${TMPDIR}m" && mv "${TMPDIR}m" "$PWD" # rename the cwd root out: first half denied (old shape moves it, hence the restore)
+rmdir "$PWD"                              # remove the cwd root's own entry: denied (the old shape says "Directory not empty")
 mkdir .worktrees && git -C . worktree list # worktree ops under the root: ok
 ```
 
@@ -280,11 +280,19 @@ Probe notes, each one measured wrong once:
   process has none the rule is `allow`, and the write fails with `Device not
   configured` on both shapes -- which is not `Operation not permitted` and tells
   the shapes apart not at all. Run it from a session with a tty.
-- **Restore the moved tree.** Without the rule, `mv "$PWD" "${TMPDIR}m"` leaves the
-  tree in the temp dir and gone from its path; the trailing `&& mv ... "$PWD"` puts
-  it back under the old shape, and the new shape refuses the first half so nothing
-  moves. `mv .` (`Invalid argument` everywhere) and `mv "$PWD" "$PWD.bak"` (denied
-  by the old profile too, target outside every root) are the wrong probes.
+- **Probe a root's own entry with `rmdir`, not `mv`.** With the rule, `rmdir "$PWD"`
+  is `Operation not permitted`. Without it, it is `Directory not empty` and removes
+  nothing, as long as the tree holds something (the first line above has just
+  written `f` there); an empty tree it would remove. `mv "$PWD" "${TMPDIR}m"` moves
+  the tree away under a shape without the rule, and under the right shape it is
+  worse when the tree and the temp dir are on different volumes: the rename fails
+  as a cross-device link, not with `Operation not permitted`, so `mv` falls back to
+  copy and delete, and the rule stops only the removal of the root itself. The copy
+  sits in the temp dir, the tree is left empty, and the output still says `Operation
+  not permitted`. (With an excluded folder in the tree the copy fails on it first:
+  the tree survives and a partial copy is left in the temp dir.) `mv .` (`Invalid
+  argument` everywhere) and `mv "$PWD" "$PWD.bak"` (denied by the old profile too,
+  target outside every root) are the wrong probes as well.
 - **A raw disk device is not a clean probe.** `/dev/rdisk0` is `Operation not
   permitted` under the new shape (the read-deny on `/dev` above) but `Permission
   denied` by file mode under the old one, so the message differs; the real exposure
