@@ -9,15 +9,16 @@ description: |
   starts a thread (no ~/.codex/sessions rollout file, "configWarning" in
   ~/.codex/logs_2.sqlite), (3) the traffic log shows only the Claude half,
   (4) you must collect the on-disk transcripts of
-  a lead, a Claude teammate and a Codex session afterwards. Encodes the
-  transport order (`codex queue --thread` into a live Codex session first,
-  keystroke injection with cmux send + send-key Enter as the fallback and for
-  the Codex -> Claude hop), reading a pane with `cmux read-screen`, the
-  self-naming step for tabs, explicit xs logging for the Codex side, and where
-  each log lives.
+  a lead, a Claude teammate and a Codex session afterwards, (5) a
+  `cmux agent message` to a Codex tab stays `queued` and is never delivered.
+  Encodes the transport order (`cmux agent message` toward a Claude tab,
+  `codex queue --thread` toward a live Codex session, keystroke injection with
+  cmux send + send-key Enter as the last resort), reading a pane with
+  `cmux read-screen`, the self-naming step for tabs, explicit `xs log` lines
+  for what the hook cannot see, and where each log lives.
 author: Claude Code
-version: 1.1.0
-date: 2026-10-09
+version: 1.2.0
+date: 2026-12-27
 source: https://github.com/voitta-ai/skillz
 source_file: skills/cmux-claude-codex-cross-runtime-messaging/SKILL.md
 ---
@@ -52,23 +53,111 @@ visible as a named cmux tab, and both halves in the `xs` traffic log.
 
 ## Solution
 
-Transport, in order of preference:
+Transport, in order of preference. Checked on 2026-12-27 with cmux 0.65.2 and
+codex-cli 0.154.0, one run each:
 
-1. **Claude -> Codex: `codex queue`.** Codex CLI (0.160.1) can queue a message
-   into a live session by UUID or exact session name:
+1. **To a Claude tab, from Claude or Codex: `cmux agent message`.** cmux hands
+   the message to the recipient through its hooks and types nothing into its
+   terminal. It is present on cmux 0.65.2; earlier versions were not checked.
+   ```bash
+   cmux agent message <surface-ref> --from <my-tab-title> --json "text"   # `-` reads stdin
+   cmux agent message --reply-to <message-id> "text"
+   cmux agent inbox --json     # state, delivered_via, in_reply_to; newest first
+   ```
+   The cmux doc gives the inbox as the latest 50 messages; `--limit <n>`,
+   `--state` and `--surface` are in its help. The default was not tested: the
+   install held fewer than 50. The help text says that `--from` defaults to
+   the workspace title, which every tab of the workspace shares, so pass the
+   tab's own title. An idle Claude Code tab took each of two messages within a
+   second (0.1 s and 0.6 s, `"delivered_via": "claude.wake"`), and its reply
+   to the first was in the inbox 40 s after that send. A Codex session sent
+   two messages this way with exit 0; it ran with
+   `sandbox_mode = "danger-full-access"`.
+2. **Claude -> Codex: `codex queue`.** Codex CLI (0.154.0 and 0.160.1) can
+   queue a message into a live session by UUID or exact session name:
    ```bash
    codex queue --thread <session-uuid-or-name> --message "ping 1"
    ```
-   The thread id is in `~/.codex/state_5.sqlite` (`threads` table) or the
-   rollout file name. A target that is not live fails loudly with
+   Against a Codex TUI in another cmux tab it printed
+   `Queued message <id> for thread <uuid>.` with exit 0, and the idle TUI
+   started the turn within seconds. `cmux sessions list` prints
+   `codex <session-uuid> ... surface=<surface id>`; the thread id is also in
+   `~/.codex/state_5.sqlite` (`threads` table) and in the rollout file name. A
+   target that is not live fails loudly with
    `Error: No active session found matching '<name>'.` - fall back to
-   injection then. Not yet re-run against the cmux TUI setup below; the
-   verified run used injection both ways.
-2. **Fallback, and Codex -> Claude: keystroke injection into the peer's pane.**
-   Each agent runs one Bash helper per message; the helper logs to `xs`,
-   appends to a shared transcript, then types the text into the peer's surface
-   and presses Enter. Both runtimes treat injected text as an ordinary user
-   turn. `scripts/pp-send` implements this route.
+   injection then. Inside a cmux tab, `codex` on PATH is a shim under
+   `~/.cmuxterm/cmux-cli-shims/` that starts `cmux-codex-wrapper`. The run
+   called the real binary by its path and did not try the shim.
+3. **Last resort: keystroke injection into the peer's pane.**
+   `cmux send --surface <ref> "<text>"`, then
+   `cmux send-key --surface <ref> Enter`. Both runtimes treat injected text as
+   an ordinary user turn. Between the two commands, read the pane
+   (`cmux read-screen --surface <ref> --lines 9`): the text must sit alone in
+   the prompt box with no dialog open, because Enter answers whatever is in
+   front. cmux's own docs say never to type into an agent's terminal.
+   `scripts/pp-send` implements this route: one Bash helper per message logs
+   to `xs`, appends to a shared transcript, then types the text into the
+   peer's surface and presses Enter.
+
+Routes 1 and 2 put nothing in the `xs` traffic log. Its hook matches the
+`SendMessage` tool only, and `scripts/pp-send` (route 3) is the one helper
+here that runs `xs log`. Route 1 keeps its own record,
+`cmux agent inbox --json`. Route 2 prints only its `Queued message <id>` line.
+For a line in `xs`, run what `pp-send` runs:
+
+```bash
+XS_NAME=<me> xs log send --to <peer> --kind Q --topic "<text>"        # a question
+XS_NAME=<me> xs log answered --to <peer> --kind RE --topic "<text>"   # a reply
+```
+
+This is read from the hook's matcher and from `pp-send`. The run could not
+check it: its machine had no `xs` installed.
+
+### A `cmux agent message` to a Codex tab can stay `queued`
+
+Nothing in the send says so. It exits 0 and reports `"state": "queued"` and
+`"recipient_has_agent": true`, and `cmux agent messages status <surface-ref>`
+says that messages to the tab are on. The fields that tell are `state` and
+`delivered_via` in `cmux agent inbox --json`. A message that is still `queued`
+with `delivered_via` null after the recipient finished a turn was not handed
+over.
+
+In the run, two messages to a Codex tab stayed `queued` through 19 idle
+minutes, then through a `codex queue` prompt and its whole turn, then through
+a typed prompt and its whole turn. cmux's agent-messages doc gives two reasons
+that fit. Codex hooks cannot wake an idle session, so a message waits for the
+next prompt or the next stop. And a session whose cmux hooks come from
+`cmux hooks codex install`, not from the launch wrapper, does not receive
+messages yet. That session had its cmux `UserPromptSubmit` and `Stop` hooks in
+`~/.codex/hooks.json`; the wrapper had added only `PostToolUse`,
+`SubagentStart` and `SubagentStop`. To see which hooks come from where:
+
+```bash
+ps -o command= -p <codex-pid> | grep -o 'hooks\.[A-Za-z]*' | sort -u     # added by the wrapper
+jq -r 'paths(type=="string" and test("cmux")) | map(tostring) | join(".")' ~/.codex/hooks.json
+```
+
+Not tested: whether a Codex session without the installed cmux hooks receives
+messages.
+
+The doc names one more hold, for every agent: "While the recipient is waiting
+on a human (a question, permission or plan prompt is open), delivery holds
+until that prompt is answered." Rule it out first with
+`cmux read-screen --surface <ref> --lines 9`. It was not the cause here: no
+read of the Codex pane, before or after its two turns, showed an open prompt
+of that kind.
+
+A busy Claude session does not get every message at its next step. The first
+reply reached it in mid-turn, one second after it was sent, as
+`Stop hook blocking error ... [cmux agent message] from <sender>`. Two later
+messages to the same session stayed `queued` for the rest of that turn, 522 s
+and 371 s over about twenty tool calls, and arrived together when the turn
+ended (`[cmux agent message (1 of 2)]`, both `"delivered_via": "claude.wake"`).
+When several replies are due in one turn, read `cmux agent inbox --json`; do
+not wait for the hook.
+
+The numbered steps below describe the injection-only run on cmux 0.64.x. They
+were not re-run on 0.65.2.
 
 1. **Lead prepares a shared dir** `$PP` with `scripts/pp-send`, `scripts/pp-register`,
    an empty `addr/` and `transcript.log`.
@@ -118,11 +207,14 @@ Transport, in order of preference:
 
 ## Verification
 
-- `xs recent` shows alternating `pinger -> ponger Q ping N` /
-  `ponger ok pinger RE pong N` lines with real names on both sides.
+- With `scripts/pp-send` (route 3): `xs recent` shows alternating
+  `pinger -> ponger Q ping N` / `ponger ok pinger RE pong N` lines with real
+  names on both sides.
 - `cmux tree --all` lists surfaces titled `pinger` and `ponger`.
 - Codex rollout has one `exec_command` per ping, exit 0; teammate JSONL has
   one Bash call per pong. Measured: ~10 s per round trip, 5 rounds in 50 s.
+- For `cmux agent message`: `cmux agent inbox --json` shows the message with a
+  `delivered_via`, and the reply as a row whose `in_reply_to` is its id.
 
 ## Example
 
@@ -149,3 +241,5 @@ classifies `pong*` as `answered/RE` and everything else as `send/Q`, so
 - Claude Code cross-session messaging: skill `claude-code-cross-session-messaging`
 - Tab naming recipe and `select-pane -T` no-op: skill `cmux-agent-tabs`
 - Traffic log and hook: skill `agent-traffic-log`
+- cmux agent messages, delivery per agent (`cmux docs agents` prints the link):
+  https://raw.githubusercontent.com/manaflow-ai/cmux/main/docs/agent-messages.md
