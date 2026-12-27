@@ -792,6 +792,11 @@
       "description": "Turn on one security baseline (Dependabot alerts and security updates, secret scanning with push protection, private vulnerability reporting, CodeQL default setup, a default SECURITY.md) across a GitHub organization's repositories with per-repo REST calls: when to prefer that over an org security configuration, an audit that separates off from could-not-read, and what to re-read after an ok."
     },
     {
+      "name": "leaked-api-key-post-exposure-triage",
+      "source": "./plugins/leaked-api-key-post-exposure-triage/",
+      "description": "Decide what a publicly exposed API key still needs after the fact: a validity probe with controls, matching the key to its dashboard row without printing it, the exposure window from the repository's push history, usage attribution for LLM keys by context continuity, and resolving the alert with the evidence."
+    },
+    {
       "name": "guarantee-path-census",
       "source": "./plugins/guarantee-path-census/",
       "description": "Review or finish a change whose deliverable is a rule, not a feature, by enumerating every path from input to the guarded output (immediate, batch, deferred, cross-process, staleness) instead of grading the decision point; seven construction rules and how to judge findings in this family."
