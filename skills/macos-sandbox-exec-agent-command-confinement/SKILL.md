@@ -79,8 +79,6 @@ this.
 (deny file-write*)
 (allow file-write* (subpath "<tree>") (subpath "<tree>.worktrees")
                    (subpath "<realpath of tempdir>") (subpath "/private/tmp")
-                   (literal "/dev/null") (literal "/dev/zero")
-                   (literal "/dev/random") (literal "/dev/urandom")
                    (subpath "<home>/.npm") (subpath "<home>/.cache")
                    (subpath "<home>/Library/Caches"))
 (deny file-write-unlink (literal "<tree>") (literal "<tree>.worktrees")
@@ -92,12 +90,18 @@ this.
                           (literal "/Users/<me>/g") ...)      ; every ancestor
 (allow file-read* (subpath "<tree>") (subpath "<tree>.worktrees")
                   <the write roots again>
-                  (literal "/dev/null") (literal "/dev/zero")
-                  (literal "/dev/random") (literal "/dev/urandom")
                   (subpath "<home>/.gitconfig") (subpath "<home>/.gitignore_global")
                   (subpath "<home>/.config/gh") (subpath "<home>/.nvm")
                   (subpath "<home>/.local")
                   <per-tenant allow_read entries>)
+; /dev, after the channel's own allows -- the std streams and /dev/fd, never the ttys:
+(allow file-read* (regex #"^/dev(/(stdin|stdout|stderr|random|urandom))?$"))
+(allow file-read* file-write* (regex #"^/dev/(null|zero|fd(/.*)?)$"))
+(deny  file-read* file-write* (regex #"^/dev/(tty[^.]|pty|console)"))
+(allow file-read* file-write* (literal "/dev/ptmx")
+       (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))
+(<deny if this process has a controlling terminal, else allow>
+       file-read* file-write* (literal "/dev/tty"))
 (deny file-read* file-write* (subpath "<tree>/<excluded>"))   ; last, so it wins
 ```
 
@@ -105,17 +109,23 @@ Decisions baked into that shape:
 
 - **Writes: deny everything, carve back.** The tree, its sibling
   `<tree>.worktrees/` (branch worktrees live next to the repo, not under it),
-  the temp dir, the four character devices the toolchain needs
-  (`/dev/null`, `/dev/zero`, `/dev/random`, `/dev/urandom`), and the three
-  caches the toolchain fails without (`~/.npm` for npm's `_cacache`/`_logs`,
-  `~/.cache`, `~/Library/Caches`). Caches, not project data.
-- **Do not grant all of `/dev`.** `(subpath "/dev")` looks harmless and is
-  not: it makes `/dev/tty*` writable, so a command can print to the operator's
-  own terminal, and it leaves `/dev/disk*` / `/dev/rdisk*` readable, which is
-  the raw bytes of every mounted volume and attached disk image -- past the
-  `/Volumes` deny, since those are block devices under `/dev`. Grant the few
-  character devices by `literal` and deny-read the rest of `/dev` (below).
-  Measure which devices your toolchain actually opens before adding more.
+  the temp dir, and the three caches the toolchain fails without (`~/.npm` for
+  npm's `_cacache`/`_logs`, `~/.cache`, `~/Library/Caches`). Caches, not
+  project data. `/dev` has its own block below.
+- **Do not grant all of `/dev`; name the devices.** `(subpath "/dev")` looks
+  harmless and is not: it makes `/dev/tty*` writable, so a command can print to
+  (or inject keystrokes into) the operator's own terminal, and it leaves an
+  attached disk image's `/dev/disk*` / `/dev/rdisk*` readable -- the volume's
+  raw bytes, past the `/Volumes` deny, since those are block devices under
+  `/dev`. But the four literals `/dev/null /dev/zero /dev/random /dev/urandom`
+  are too few: a command legitimately uses `/dev/stdin|stdout|stderr`,
+  `/dev/fd/N` (process substitution `<(...)`, `tee /dev/stderr`,
+  `open('/dev/stdout')`, `curl -o /dev/stdout`), and a pty from `openpty`.
+  So grant the std streams and `/dev/fd` and a pty via `ptmx`+`ttys` by regex,
+  and deny `tty`/`pty`/`console` and the disk devices (the `/dev` block above).
+  `/dev/tty` is the one the process itself may hold: deny it when the host
+  process has a controlling terminal, else a command's own new pty cannot use
+  it. Measure which devices your toolchain opens before adding more.
 - **Freeze each write root's own entry.** `(allow file-write* (subpath
   ROOT))` matches ROOT itself, so a command can rename or delete a write root
   and recreate its path as a symlink; the next command's profile resolves the
@@ -170,11 +180,22 @@ def wrap(command, tenant):
     retval = [exe, "-p", profile(tenant), "/bin/sh", "-c", command]
     return retval
 
-subprocess.run(wrap(cmd, tenant), capture_output=True, text=True, cwd=tenant_cwd, timeout=...)
+subprocess.run(wrap(cmd, tenant), stdin=subprocess.DEVNULL,
+               capture_output=True, text=True, cwd=tenant_cwd, timeout=...)
 ```
 
 Never fall back to a bare shell when the sandbox is missing -- that is the
-one moment the confinement matters most. And: the profile is now *in argv*.
+one moment the confinement matters most.
+
+`stdin=subprocess.DEVNULL` is not optional. The seatbelt profile denies
+`/dev/tty` by path, but a child *inherits* the parent's open descriptors, and
+if the host process has a controlling terminal the child inherits a writable fd
+to it -- `ioctl(fd, TIOCSTI, c)` then pushes characters into that terminal's
+input queue, so the command types a command into the operator's shell. The
+profile cannot see an inherited fd; only closing stdin (and not inheriting a
+tty on stdout/stderr either) shuts it. Give the command no terminal.
+
+And: the profile is now *in argv*.
 `subprocess.TimeoutExpired.__str__` and similar quote argv, so a timeout log
 line becomes a screenful; log the fact ("timed out after Ns") and the
 scrubbed command, not `str(exc)`.
@@ -241,11 +262,21 @@ d=secret; cat $d/x                        # runtime-resolved excluded path: deni
 git status ; gh --version ; node --version # toolchain still runs
 echo ok > /tmp/probe                      # temp dir writable (via /private/tmp)
 echo x > /dev/null ; head -c1 /dev/urandom # needed devices: ok
-echo x > /dev/tty                         # operator terminal: denied
-head -c1 /dev/rdisk0                       # raw disk bytes: denied
-mv . ../"$(basename "$PWD")".bak           # rename the cwd root: denied
+echo x > /dev/stdout ; echo x > /dev/stderr # std streams: ok
+cat <(echo x)                             # process substitution (/dev/fd): ok
+echo x > /dev/tty                         # operator terminal by path: denied
+mv "$PWD" "${TMPDIR}moved"                # rename the cwd root out of itself: denied
 mkdir .worktrees && git -C . worktree list # worktree ops under the root: ok
 ```
+
+`mv .` and the absolute `mv "$PWD" "$PWD.bak"` are the wrong probe: the first is
+`Invalid argument` with or without the sandbox, and the second is denied even by
+the *old* profile because the target is outside every root. Move the cwd *into*
+a writable root (`"${TMPDIR}moved"`): the old profile moves it and the new one
+refuses. A raw disk device (`/dev/rdisk0`) is not a probe either -- it is
+`Permission denied` by file mode regardless of the sandbox; the real exposure is
+an attached disk image, whose device the owner can read, and only the `/dev`
+block below denies that.
 
 If the symlink test is *allowed*, you gave the rule `/tmp` or another
 un-resolved path and it silently never matched.
