@@ -1615,6 +1615,17 @@
         "codex"
       ],
       "summary": "Ship the container image you tested, not a rebuild: unpinned deps re-resolve on rebuild (removed submodules, undeclared transitive deps like six, torch weights_only rejecting legacy checkpoints); pin or deploy by tag, and check that the deployed container was actually recreated."
+    },
+    {
+      "name": "roast",
+      "path": "skills/roast/SKILL.md",
+      "files": [
+        "scripts/roast.py"
+      ],
+      "hosts": [
+        "claude"
+      ],
+      "summary": "Opt-in comedy roast of the user, written from the prompts they typed to their coding agents lately: /roast on, off, now, status, lang, every. Off as installed; the plugin's UserPromptSubmit hook delivers one per period at an unannounced moment, only on a typed prompt in an attended session."
     }
   ],
   "collections": [
@@ -4023,6 +4034,17 @@
         "container-rebuild-dependency-drift"
       ],
       "summary": "Single-skill plugin: container-rebuild-dependency-drift."
+    },
+    {
+      "name": "roast",
+      "claude_manifest": "plugins/roast/.claude-plugin/plugin.json",
+      "hosts": [
+        "claude"
+      ],
+      "skills": [
+        "roast"
+      ],
+      "summary": "Roast plugin: roast skill plus a UserPromptSubmit hook that delivers one roast per period."
     }
   ],
   "defaults": {

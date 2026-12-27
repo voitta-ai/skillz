@@ -1,0 +1,26 @@
+{
+  "name": "roast",
+  "description": "Opt-in roast of the user, written from the prompts they typed to their coding agents lately. Off as installed; after /roast on, a UserPromptSubmit hook delivers one about once a day (or week) at an unannounced moment. /roast on|off|now|status|lang|every.",
+  "version": "1.0.0",
+  "author": {
+    "name": "voitta-ai"
+  },
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["-S", "-E", "${CLAUDE_PLUGIN_ROOT}/skills/roast/scripts/roast.py", "hook"],
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
