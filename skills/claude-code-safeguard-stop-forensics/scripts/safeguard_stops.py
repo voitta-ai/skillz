@@ -199,6 +199,10 @@ class OpenRun:
                     self.tools[block.get("id")] = block.get("name")
             return
         if typed_prompt(row):
+            if self.stop and self.stop["prompt"] and self.descends(uuid, self.stop["prompt"]["uuid"]) is False:
+                # a rewind left the stopped turn behind, so its stop says nothing about this branch
+                self.stop = None
+                self.fresh = []
             self.prompt = {"uuid": uuid, "when": parse_time(row.get("timestamp")), "size": size_of(blocks_of(row))}
             self.prompts[uuid] = self.prompt
             self.compacted = False
@@ -207,6 +211,19 @@ class OpenRun:
             self.compacted = True
         if self.stop is None:
             self.fresh = self.fresh + found
+
+    def descends(self, node, target):
+        """True if target is node or before it by parent links, False if not, None if the links break off."""
+        retval = None
+        seen = set()
+        while retval is None and node in self.parents and node not in seen:
+            seen.add(node)
+            if node == target:
+                retval = True
+            node = self.parents[node]
+            if retval is None and node is None:
+                retval = False
+        return retval
 
     def back(self):
         """Return how many prompts back the rewind point is in the live branch, or None."""
@@ -365,6 +382,9 @@ def selfcheck():
     assert "6 chars, 2 back from the end" in lines[1]
     assert "secret" not in " ".join(lines)
     assert advice(collect([ask, notice, call])["run"]) == []
+    moved = dict(later, uuid="p3", parentUuid=None, message={"content": "other"})
+    lines_moved = advice(collect([ask, call, result, notice, moved, dead])["run"])
+    assert "5 chars, 1 back from the end" in lines_moved[1]
     filler = {"type": "assistant", "message": {"id": "m3", "model": "<synthetic>", "stop_reason": "stop_sequence"}}
     assert advice(collect([ask, call, result, notice, later, dead, filler])["run"]) == lines
 
