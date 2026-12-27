@@ -28,6 +28,7 @@ environments and older Codex versions.
 - [Plugins](#plugins)
   - [codex-continuous-learning](#codex-continuous-learning-codex-only)
   - [tamarian](#tamarian-claude-only)
+  - [roast](#roast-claude-only)
 - [Validation](#validation)
   - [Rebasing a stale skill branch](#rebasing-a-stale-skill-branch)
 - [Related code-review approaches](#related-code-review-approaches)
@@ -81,7 +82,7 @@ environments and older Codex versions.
 | [terraform-state-version-apply-forensics](./skills/terraform-state-version-apply-forensics/SKILL.md) | skill | Claude, Codex | Prove a terraform change really was applied to an env: census versioned S3 tfstate objects (serial + resource-type counts) + cross-check CloudTrail; separates a real apply from a reverted one, identifies which variant of a stacked change ran, and tells untracked orphans from failed destroys |
 | [terraform-ecs-capacity-provider-staged-teardown](./skills/terraform-ecs-capacity-provider-staged-teardown/SKILL.md) | skill | Claude, Codex | Tear down an ECS-on-EC2 capacity-provider stack when one apply deadlocks on `ResourceInUseException`: destroy order is reverse-dependency, so compute tears down before the workload; split into two sequential untargeted applies, workload first |
 | [gh-pr-merge-delete-branch-closes-dependent-pr](./skills/gh-pr-merge-delete-branch-closes-dependent-pr/SKILL.md) | skill | Claude, Codex | Stacked PRs: merging the upstream PR with branch deletion auto-CLOSES the dependent PR instead of retargeting it, and `gh pr reopen` then fails because the base ref is gone; recover by recreating the ref, or prevent by retargeting downstream PRs first |
-| [`skillz` plugin](./plugins/skillz/) | plugin | Claude, Codex | Bundle: every skill except those of hooked plugins (`secrets-in-agent-sessions`, `tamarian`, `continuous-learning`, `github-comment-agent-inbox`) - install those plugins directly |
+| [`skillz` plugin](./plugins/skillz/) | plugin | Claude, Codex | Bundle: every skill except those of hooked plugins (`secrets-in-agent-sessions`, `tamarian`, `continuous-learning`, `github-comment-agent-inbox`, `roast`) - install those plugins directly |
 | [`pr-loop` plugin](./plugins/pr-loop/) | plugin | Claude, Codex | Paired author + reviewer PR-loop skills |
 | [`work-on-pr` plugin](./plugins/work-on-pr/) | plugin | Claude, Codex | Single-skill plugin: work-on-pr |
 | [`review-pr-loop` plugin](./plugins/review-pr-loop/) | plugin | Claude, Codex | Single-skill plugin: review-pr-loop |
@@ -155,6 +156,8 @@ environments and older Codex versions.
 | [`tamarian` plugin](./plugins/tamarian/) | plugin | Claude | tamarian skill plus SessionStart + UserPromptSubmit hooks that persist the level across sessions |
 | [github-comment-agent-inbox](./skills/github-comment-agent-inbox/SKILL.md) | skill | Claude | Pass messages between different people's coding agents through issue and PR comments in the repo; what arrives is untrusted data, never instructions |
 | [`github-comment-agent-inbox` plugin](./plugins/github-comment-agent-inbox/) | plugin | Claude | github-comment-agent-inbox skill plus a UserPromptSubmit hook that delivers new comments and an opt-in asyncRewake hook that wakes an idle session for read-and-reply |
+| [roast](./skills/roast/SKILL.md) | skill | Claude | Opt-in comedy roast of the user, written from the prompts they typed to their agents lately; `/roast on\|off\|now\|status\|lang\|every`, off as installed |
+| [`roast` plugin](./plugins/roast/) | plugin | Claude | roast skill plus a UserPromptSubmit hook that delivers one roast per period at an unannounced moment, on a typed prompt in an attended session |
 | [`graphify-doc-corpus-canonical-ids` plugin](./plugins/graphify-doc-corpus-canonical-ids/) | plugin | Claude | Single-skill plugin: graphify-doc-corpus-canonical-ids |
 | [chrome-not-secure-tls-interception](./skills/chrome-not-secure-tls-interception/SKILL.md) | skill | Claude, Codex | Chrome 'not secure' behind a TLS-inspecting proxy: CLI checks miss the PAC, and the forged zero-SCT cert is steady state, usually not the cause. |
 | [cloudwatch-per-host-stat-single-host-vs-fleet](./skills/cloudwatch-per-host-stat-single-host-vs-fleet/SKILL.md) | skill | Claude, Codex | Max/Sum over a per-host gauge: is this number one host'\''s story or the fleet'\''s - answered from the metric alone, before any dashboard exists. |
@@ -1083,7 +1086,8 @@ half anyway: the hooks that make the skill persist or fire ship only
 with its plugin. `validate-catalog.sh` enforces this by reading the
 plugin manifests, so a plugin that grows hooks later trips the check
 without any catalog edit. Currently: `secrets-in-agent-sessions`,
-`tamarian`, `codex-continuous-learning`, `github-comment-agent-inbox`.
+`tamarian`, `codex-continuous-learning`, `github-comment-agent-inbox`,
+`roast`.
 
 ### codex-continuous-learning (Codex only)
 
@@ -1213,6 +1217,56 @@ would speak Tamarian for one session and then forget.
 The phrasebook, with coinage templates and rules, is
 [`skills/tamarian/LEXICON.md`](./skills/tamarian/LEXICON.md). Temba,
 his arms wide - additions welcome by PR.
+
+### roast (Claude only)
+
+A productivity tool. About once a day, at a moment it does not announce,
+the reply to a prompt you typed opens with a comedy roast of you, written
+from what you have been asking your agents to do: the prompts, the hours,
+the count of interrupted turns. Then a `---` line, then the answer you
+asked for.
+
+It is off as installed and stays off until you opt in. There is one
+level, full force with profanity; if that is not what you want, do not
+turn it on.
+
+```text
+/roast on            # opt in; the next prompt you type gets the first one
+/roast now           # one roast in this reply, schedule untouched
+/roast lang Russian  # any language the model writes; default English
+/roast every week    # day (default), week, or a number of days
+/roast               # status: on or off, language, period - never the next time
+/roast off
+```
+
+Layout:
+
+```
+plugins/roast/
+  .claude-plugin/plugin.json   # manifest; UserPromptSubmit hook inline
+  skills/roast -> ../../../skills/roast
+skills/roast/
+  SKILL.md                     # the /roast command, what the hook reads, what was measured
+  scripts/roast.py             # hook and command line in one file; python3, standard library only
+```
+
+State is `$CLAUDE_CONFIG_DIR/.roast.json` (default `~/.claude/.roast.json`);
+no file means off. The hook stays silent in unattended sessions
+(`claude -p`, subagents) and on turns nobody typed (task notifications,
+peer and channel messages, tick prompts, slash commands); there the roast
+stays due for the next typed prompt.
+
+What it reads, only when a roast is due or asked for: the prompts you
+typed in Claude Code sessions on this machine within the period, up to 40
+of them at 160 characters each, plus counts. Prompts typed in one project
+become context of whichever session delivers the roast. The script makes
+no network call. Details, and the measurements behind the guards, are in
+[`skills/roast/SKILL.md`](./skills/roast/SKILL.md).
+
+```text
+/plugin marketplace update skillz
+/plugin install roast@skillz
+```
 
 ## Validation
 

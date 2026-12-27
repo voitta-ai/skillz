@@ -855,6 +855,11 @@
       "name": "container-rebuild-dependency-drift",
       "source": "./plugins/container-rebuild-dependency-drift/",
       "description": "Single-skill plugin: container-rebuild-dependency-drift."
+    },
+    {
+      "name": "roast",
+      "source": "./plugins/roast/",
+      "description": "Opt-in roast of the user from the prompts they typed lately. Off as installed; after /roast on, a UserPromptSubmit hook delivers one per day or week at an unannounced moment."
     }
   ]
 }
