@@ -123,11 +123,14 @@ jq -r 'paths(type=="string" and test("cmux")) | map(tostring) | join(".")' ~/.co
 Not tested: whether a Codex session without the installed cmux hooks receives
 messages.
 
-A busy Claude session is not a sure recipient either. The first reply reached
-it in mid-turn, as `Stop hook blocking error ... [cmux agent message] from
-<sender>`. Two later messages to the same session were still `queued` minutes
-later, after about ten more tool calls. When several replies are due in one
-turn, read `cmux agent inbox --json`; do not wait for the hook.
+A busy Claude session does not get every message at its next step. The first
+reply reached it in mid-turn, one second after it was sent, as
+`Stop hook blocking error ... [cmux agent message] from <sender>`. Two later
+messages to the same session stayed `queued` for the rest of that turn, 522 s
+and 371 s over about twenty tool calls, and arrived together when the turn
+ended (`[cmux agent message (1 of 2)]`, both `"delivered_via": "claude.wake"`).
+When several replies are due in one turn, read `cmux agent inbox --json`; do
+not wait for the hook.
 
 The numbered steps below describe the injection-only run on cmux 0.64.x. They
 were not re-run on 0.65.2.
