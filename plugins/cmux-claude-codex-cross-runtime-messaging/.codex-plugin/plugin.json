@@ -1,7 +1,7 @@
 {
   "name": "cmux-claude-codex-cross-runtime-messaging",
-  "version": "1.1.0",
-  "description": "Run a Claude Code agent and a Codex CLI agent as messaging peers in cmux panes, each named as a tab and both in the agent traffic log. Codex has no SendMessage, so the Claude -> Codex hop is codex queue --thread into the live Codex session first, with keystroke injection (cmux send + send-key Enter) as the fallback and for the Codex -> Claude hop, through a small helper that also logs to xs explicitly; each agent names its own tab first via cmux identify + tab-action rename. Covers the Codex TUI parking on a startup modal (read it with cmux read-screen, answer it), and where the lead, teammate and Codex transcripts live on disk afterwards. Verified 2026-08-27 with injection both ways: five rounds in 50 s, every message exactly once.",
+  "version": "1.2.0",
+  "description": "Run a Claude Code agent and a Codex CLI agent as messaging peers in cmux panes, each named as a tab and both in the agent traffic log. Codex has no SendMessage, so a message to a Claude tab goes through cmux agent message, a message to a live Codex session through codex queue --thread, and keystroke injection (cmux send + send-key Enter) is the last resort, through a small helper that also logs to xs explicitly; each agent names its own tab first via cmux identify + tab-action rename. Covers a cmux agent message to a Codex tab that stays queued and never arrives (cmux agent inbox --json shows it), the Codex TUI parking on a startup modal (read it with cmux read-screen, answer it), and where the lead, teammate and Codex transcripts live on disk afterwards. Verified 2026-08-27 with injection both ways: five rounds in 50 s, every message exactly once; the other two routes were checked on 2026-12-27 with cmux 0.65.2, one run each.",
   "author": "voitta-ai",
   "homepage": "https://github.com/voitta-ai/skillz",
   "repository": "https://github.com/voitta-ai/skillz",

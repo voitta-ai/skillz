@@ -299,7 +299,7 @@
     {
       "name": "cmux-claude-codex-cross-runtime-messaging",
       "source": "./plugins/cmux-claude-codex-cross-runtime-messaging/",
-      "description": "Claude Code <-> Codex CLI agents as messaging peers in cmux panes: codex queue first, keystroke injection as fallback, self-named tabs, both sides in the traffic log."
+      "description": "Claude Code <-> Codex CLI agents as messaging peers in cmux panes: cmux agent message to a Claude tab, codex queue to a Codex session, keystroke injection as the last resort, self-named tabs, both sides in the traffic log."
     },
     {
       "name": "tamarian",
