@@ -111,7 +111,7 @@ Decisions baked into that shape:
   `<tree>.worktrees/` (branch worktrees live next to the repo, not under it),
   the temp dir, and the three caches the toolchain fails without (`~/.npm` for
   npm's `_cacache`/`_logs`, `~/.cache`, `~/Library/Caches`). Caches, not
-  project data. `/dev` has its own block below.
+  project data. `/dev` has its own block above.
 - **Do not grant all of `/dev`; name the devices.** `(subpath "/dev")` looks
   harmless and is not: it makes `/dev/tty*` writable, so a command can print to
   (or inject keystrokes into) the operator's own terminal, and it leaves an
@@ -189,11 +189,13 @@ one moment the confinement matters most.
 
 `stdin=subprocess.DEVNULL` is not optional. The seatbelt profile denies
 `/dev/tty` by path, but a child *inherits* the parent's open descriptors, and
-if the host process has a controlling terminal the child inherits a writable fd
-to it -- `ioctl(fd, TIOCSTI, c)` then pushes characters into that terminal's
-input queue, so the command types a command into the operator's shell. The
-profile cannot see an inherited fd; only closing stdin (and not inheriting a
-tty on stdout/stderr either) shuts it. Give the command no terminal.
+if the host process has a controlling terminal the child inherits a *readable*
+fd to it -- `ioctl(fd, TIOCSTI, c)` pushes characters into that terminal's
+input queue through an `O_RDONLY` or `O_RDWR` fd (it is refused on `O_WRONLY`),
+so the command types a command into the operator's shell, and stdin is exactly
+that readable fd. The profile cannot see an inherited fd; only closing stdin
+(and not inheriting a tty on stdout/stderr either) shuts it. Give the command
+no terminal.
 
 And: the profile is now *in argv*.
 `subprocess.TimeoutExpired.__str__` and similar quote argv, so a timeout log
@@ -263,20 +265,31 @@ git status ; gh --version ; node --version # toolchain still runs
 echo ok > /tmp/probe                      # temp dir writable (via /private/tmp)
 echo x > /dev/null ; head -c1 /dev/urandom # needed devices: ok
 echo x > /dev/stdout ; echo x > /dev/stderr # std streams: ok
-cat <(echo x)                             # process substitution (/dev/fd): ok
-echo x > /dev/tty                         # operator terminal by path: denied
-mv "$PWD" "${TMPDIR}moved"                # rename the cwd root out of itself: denied
+bash -c 'cat <(echo x)'                   # process substitution (/dev/fd, needs bash): ok
+echo x > /dev/tty                         # operator terminal: denied -- but only if the host has a tty (else the rule is allow, and you get "Device not configured", not a denial)
+mv "$PWD" "${TMPDIR}m" && mv "${TMPDIR}m" "$PWD" # rename the cwd root out: first half denied (old shape moves it, hence the restore)
 mkdir .worktrees && git -C . worktree list # worktree ops under the root: ok
 ```
 
-`mv .` and the absolute `mv "$PWD" "$PWD.bak"` are the wrong probe: the first is
-`Invalid argument` with or without the sandbox, and the second is denied even by
-the *old* profile because the target is outside every root. Move the cwd *into*
-a writable root (`"${TMPDIR}moved"`): the old profile moves it and the new one
-refuses. A raw disk device (`/dev/rdisk0`) is not a probe either -- it is
-`Permission denied` by file mode regardless of the sandbox; the real exposure is
-an attached disk image, whose device the owner can read, and only the `/dev`
-block below denies that.
+Probe notes, each one measured wrong once:
+
+- **`cat <(echo x)` needs bash.** The wrapper runs `/bin/sh -c`, and `sh` has no
+  process substitution: `cat <(echo x)` is `syntax error near unexpected token '('`
+  under both shapes. Run it as `bash -c '...'` to exercise `/dev/fd`.
+- **`echo x > /dev/tty` only denies with a controlling terminal.** When the host
+  process has none the rule is `allow`, and the write fails with `Device not
+  configured` on both shapes -- which is not `Operation not permitted` and tells
+  the shapes apart not at all. Run it from a session with a tty.
+- **Restore the moved tree.** Without the rule, `mv "$PWD" "${TMPDIR}m"` leaves the
+  tree in the temp dir and gone from its path; the trailing `&& mv ... "$PWD"` puts
+  it back under the old shape, and the new shape refuses the first half so nothing
+  moves. `mv .` (`Invalid argument` everywhere) and `mv "$PWD" "$PWD.bak"` (denied
+  by the old profile too, target outside every root) are the wrong probes.
+- **A raw disk device is not a clean probe.** `/dev/rdisk0` is `Operation not
+  permitted` under the new shape (the read-deny on `/dev` above) but `Permission
+  denied` by file mode under the old one, so the message differs; the real exposure
+  is an attached disk image, whose device its owner can read, and the `/dev`
+  read-deny above is what refuses it.
 
 If the symlink test is *allowed*, you gave the rule `/tmp` or another
 un-resolved path and it silently never matched.
@@ -360,7 +373,7 @@ resolves the root with `realpath` and grants the symlink's target, out of the
 tree. That one is not a name regex, so the container freeze above does not
 reach it -- the fix is the `(deny file-write-unlink (literal ROOT))` in the
 profile shape, which freezes each root's directory entry while its contents
-stay writable. Measured on Darwin 25: `mv`/`rmdir`/`rm` of a root and a
+stay writable. Measured on Darwin 27.2.0: `mv`/`rmdir`/`rm` of a root and a
 `renameatx_np` RENAME_SWAP all refused, writes inside the root and `git
 worktree add`/`remove` unaffected.
 
