@@ -56,7 +56,7 @@ PRIVATE = [(re.compile(pattern, flags), mark) for pattern, flags, mark in (
     (r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)", re.S, "[secret]"),
     (r"\b[a-z][a-z0-9+.-]*://\S+", re.I, "[link]"),
     (r"\b[\w.+%-]+@[\w-]+(?:\.[\w-]+)+", 0, "[email]"),
-    (r"((?:pass(?:word|wd|phrase|code)?|pwd|secret|token|credentials?|api[ _-]?key|пароль|токен)\w*[\"']?"
+    (r"((?:pass(?:word|wd|phrase|code)|pwd|secret|token|credentials?|api[ _-]?key|пароль|токен)\w*[\"']?"
      r"\s*(?:is|=|:|это|-)?\s*)(?=\S*[\d!@#$%^&*])\S+", re.I, r"\1[secret]"),
     (r"\b(?:Bearer|Basic)\s+\S+", re.I, "[secret]"),
     (r"\b(?:sk|pk|rk|gh[a-z]|github_pat|glpat|xox[a-z]|xapp|AKIA|ASIA|AIza|eyJ)[-_A-Za-z0-9.]{12,}", 0, "[secret]"),
