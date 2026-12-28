@@ -11,7 +11,7 @@ description: |
   the reply rows that go missing, what the log cannot tell, and the ways
   through that Anthropic documents.
 author: Claude Code
-version: 1.0.0
+version: 1.1.0
 date: 2026-12-27
 source: https://github.com/voitta-ai/skillz
 source_file: skills/claude-code-safeguard-stop-forensics/SKILL.md
@@ -73,7 +73,16 @@ python3 scripts/safeguard_stops.py ~/.claude/projects/<cwd-slug>/<session-id>.js
 
 It prints one line per event, with the seconds since the last API request and
 the number of replies that came after the event. Totals and a state line
-follow. Two sessions read the stopped transcripts this way, and neither was
+follow. When no reply has followed the last stops, three more facts are printed:
+
+- What was new in the request before the first stop of that run, by tool name
+  and size. These are suspects, not a cause (section 4).
+- The rewind point: the time and size of the prompt whose turn holds that first
+  stop, and how many prompts back it is on the current branch.
+- The last model that replied before the run. A model that stopped earlier in
+  the same conversation can stop again after a rewind.
+
+Two sessions read the stopped transcripts this way, and neither was
 stopped in category `cyber`. One of them was stopped later in another
 category (sequence 6).
 
@@ -89,6 +98,7 @@ Seen on Claude Code 2.1.358. These formats are not documented.
 | `type: system`, `subtype: model_refusal_fallback`, with `originalModel`, `fallbackModel`, `apiRefusalCategory`, `retractedMessageUuids` | The session moved to the fallback model. |
 | `type: system`, `subtype: model_refusal_no_fallback`, with `originalModel` and `apiRefusalCategory` | A refusal with no fallback to try: the fallback model refused, or the category has no fallback. Claude Code tries nothing else. |
 | `type: assistant`, `isApiErrorMessage: true`, `message.model: "<synthetic>"` | The error text the user saw. It also carries `stop_reason: "refusal"`, so leave it out of a count of stopped replies. |
+| `type: assistant`, `message.model: "<synthetic>"`, `isApiErrorMessage: false` | Text that Claude Code wrote itself, "No response requested." It was seen after a session was resumed. No model replied, so leave it out of a count of replies. |
 | `type: api-request` | A request was sent. The time from it to the event is the only timing evidence. |
 
 The 2.1.358 program holds three forms of the notice. After `above` it reads
@@ -190,7 +200,10 @@ What Anthropic documents:
 
 - Press Esc twice or run `/rewind` "to step back to a checkpoint before the
   turn that triggered the flag, then take a different approach". The prompts
-  of sequence 2 went back one prompt only.
+  of sequence 2 went back one prompt only. The rewind point in the script's
+  output is the first stopped turn of the run, which can be further back. The
+  rewind menu goes by prompt, so the whole turn is lost. Whether a rewind
+  brings back a session that refuses everything has not been tested.
 - At the question before a move, "edit the prompt and retry" is the other
   choice. The rows cannot tell this from a rewind.
 - After a move the session stays on the fallback model, and `/model` returns
@@ -236,7 +249,10 @@ here.
 
 ## Notes
 
-- Evidence: three sessions on one machine, Claude Code 2.1.358. Category
+- The suspects and the rewind point were checked on ordinary transcripts with
+  stop rows added by hand, not yet on a real stop. "N back from the end" was
+  not compared with the rewind menu, so go by the time of the prompt.
+- Evidence for the rest: three sessions on one machine, Claude Code 2.1.358. Category
   `cyber` in every event of two of them, `reasoning_extraction` in the third.
 - Related: `claude-transcript-permission-mining` counts permission outcomes
   from the same files. `session-transcript-mining` condenses transcripts.

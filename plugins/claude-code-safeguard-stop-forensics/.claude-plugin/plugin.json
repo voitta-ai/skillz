@@ -1,6 +1,6 @@
 {
   "name": "claude-code-safeguard-stop-forensics",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Read a Claude Code transcript by metadata to tell what a safety-classifier stop did to a session, without opening the flagged content: the rows involved, whether a model answered again after a stop, the reply rows that go missing, what the log cannot tell, and the ways through that Anthropic documents. Ships a script that lists the events and the replies after each.",
   "author": {
     "name": "voitta-ai"
