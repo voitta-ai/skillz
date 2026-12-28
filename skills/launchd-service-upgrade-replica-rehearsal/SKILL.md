@@ -49,7 +49,7 @@ old install.
 
 ### 1. Read how the script uses the supervisor and the venv
 
-Do this before anything runs. Two findings stop the rehearsal:
+Do this before anything runs. Four findings stop the rehearsal:
 
 - **The script calls `/bin/launchctl` by its full path.** A stand-in on PATH is
   then never used, and the script's restart is a real restart of the live
@@ -58,7 +58,15 @@ Do this before anything runs. Two findings stop the rehearsal:
 - **The script runs a console script from the venv** (`.venv/bin/pip`,
   `.venv/bin/<tool>`). In a copied venv, the first line of such a file still
   names the interpreter of the live venv, so `.venv/bin/pip install` in the
-  replica changes the live venv. `python -m pip` is safe (see step 2).
+  replica changes the live venv. `.venv/bin/python -m pip` is safe (see step 2).
+- **The script activates the venv** (`. .venv/bin/activate`, `source`). In a
+  copied venv, `activate` still sets `VIRTUAL_ENV` and PATH to the live venv.
+  After it, `python` is the interpreter of the live venv, and both `pip install`
+  and `python -m pip install` change the live venv.
+- **The script signals the service** (`kill`, `pkill`, `killall`). The stand-in
+  gives the script the pid of the live job, and `kill` is a shell builtin, so a
+  stand-in on PATH never sees it. `kill -0` only asks whether the process is
+  there. Every other signal reaches the live service.
 
 Also list every path that the script takes from the supervisor's answers (a log
 path, an environment value). The stand-in rewrites one line only. Every other
@@ -84,6 +92,18 @@ trap 'rm -f "$REPL/<config>" "$REPL/<state>"' EXIT
   repository.
 - Check that the replica starts at the commit of the live checkout
   (`git rev-parse HEAD` in both).
+- The replica's `origin/<branch>` is the local branch of the live checkout, not
+  what the live checkout fetched. A tag that the live checkout fetched reaches
+  the replica. A newer `origin/<branch>` does not: in the replica, `git pull`
+  and `git merge origin/<branch>` say "Already up to date" and stay at the old
+  commit. For a script that follows a branch, point the replica at the real
+  remote before the run. The script's fetch then goes to that remote, so check
+  first that the script does not push. The live checkout then needs no fetch.
+
+  ```bash
+  git -C "$REPL" remote set-url origin "$(git -C "$LIVE" remote get-url origin)"
+  ```
+
 - The cloned venv is a venv of its own. `$REPL/.venv/bin/python` is a symlink to
   the base interpreter and finds the `pyvenv.cfg` beside it, so its `sys.prefix`
   is the replica and `python -m pip install` writes there. Confirm it once:
@@ -91,6 +111,25 @@ trap 'rm -f "$REPL/<config>" "$REPL/<state>"' EXIT
   ```bash
   "$REPL/.venv/bin/python" -c 'import sys; print(sys.prefix)'   # must print $REPL/.venv
   head -1 "$REPL/.venv/bin/pip"                                  # still names the live venv
+  ```
+
+- If the service itself is installed in the venv in editable mode
+  (`pip install -e .`), the venv's site-packages hold the path of the live
+  checkout, in a `.pth` line or a finder module, and the copy keeps it. The
+  replica's interpreter can then import the service from the live checkout, and
+  the self-check tests the old code. Ask it from a directory outside both trees:
+
+  ```bash
+  (cd / && "$REPL/.venv/bin/python" -B -c 'import <package>; print(<package>.__file__)')
+  ```
+
+  With `-B` the question writes no bytecode files into the tree that it imports
+  from. The answer must be a path under `$REPL`, or `ModuleNotFoundError` (the
+  package is not installed in the venv). If it is a path in the live checkout,
+  move the link before the run. This changes the replica only:
+
+  ```bash
+  (cd "$REPL" && .venv/bin/python -m pip install --no-deps -e .)
   ```
 
 - Copy only the config and state files that the script or its self-check reads.
@@ -124,13 +163,14 @@ export LIVE_DIR="$LIVE" REPL_DIR="$REPL" PATH="$STUBS:$PATH"
 
 The stand-in follows three rules:
 
-- **Read-only verbs go to the real `launchctl`.** The pid, the state and every
-  other field are those of the live job. Only the line that the script compares
-  is rewritten.
+- **`print` goes to the real `launchctl`.** The pid, the state and every other
+  field are those of the live job. Only the line that the script compares is
+  rewritten.
 - **The restart fails with a message.** The script then reports a failed
   restart. In a rehearsal, that report is the pass mark.
 - **Every other verb is refused with an exit code of its own.** A script that
-  starts to call `bootout` or `setenv` shows at once.
+  starts to call `bootout` or `setenv` shows at once. `list` is refused too,
+  although it only reads.
 
 ### 4. Run the published commands as written
 
@@ -138,10 +178,17 @@ In `$REPL`, run the commands of the release notes exactly as an operator would
 type them, with `set -x`, through `tee` into a transcript. Print
 `command -v launchctl` first: it must be the stand-in.
 
+Run steps 2 to 5 in one shell: one terminal session, or one script file. The
+trap of step 2 and the exports of step 3 end with the shell that set them. In a
+new shell the copied config and state files are gone, and the real `launchctl`
+is first on PATH again.
+
 ### 5. Read the result
 
 - The pass mark is the stand-in's line `REHEARSAL: the script reached the
-  restart`. Everything before that line ran for real.
+  restart`. Everything before that line ran for real. The mark counts only if
+  the replica's HEAD is now the target commit. A replica that is still at its
+  starting commit rehearsed the old code (see step 2).
 - Record what the run changed in the replica: the commit, `pip freeze` before
   and after, `git status --porcelain`, and the files that the self-check wrote.
   The live run leaves the same things behind.
@@ -173,15 +220,35 @@ venv, nine releases behind):
   checkout did not have yet, and read that failure as "the service is busy".
   That rehearsal could not go further, because its installer was a stub.
 
+Checked in scratch trees before publication, with no service involved (git
+2.39, venvs made by `python -m venv` with Python 3.9, 3.12 and 3.15):
+
+- The stand-in as printed changed only the working directory line in the answer
+  for a real job. It passed the exit codes 0 and 113 through, and returned 1 for
+  `kickstart` and 97 for `bootout` and `list`.
+- In a replica cloned from the live checkout, `git pull --ff-only` and
+  `git merge --ff-only origin/main` said "Already up to date" at the old commit.
+  A merge of the new tag moved it. With `origin` set to the real remote, the
+  branch moved it too, and the refs of the live checkout stayed as they were.
+- In the copied venv, `.venv/bin/python -m pip install` wrote into the replica.
+  `.venv/bin/pip install` wrote into the live venv, and so did `pip install` and
+  `python -m pip install` after `activate`.
+- With an editable install (src layout and flat layout, Python 3.12 and 3.15),
+  the replica's interpreter, run from a directory outside both trees, imported
+  the package from the live tree. After `pip install --no-deps -e .` by the
+  replica's interpreter it imported the replica's copy, and no file of the live
+  venv had changed.
+
 ## Notes
 
 - **What the rehearsal cannot show:** the start of the new version, what the new
   process does to its state file when it starts, and anything that needs the
   real identity of the service (tokens, sockets). Watch the log after the live
   restart for those.
-- **The replica's `origin` is the live checkout.** The rehearsal tests the merge
-  from what the live checkout has fetched, not the path to the real remote.
-  Pointing the replica's `origin` at the real remote was not tried.
+- **The replica's `origin` is the live checkout.** The rehearsal then tests the
+  merge to a tag that the live checkout has fetched, not the path to the real
+  remote. Pointing the replica's `origin` at the real remote (step 2) was tried
+  in scratch repositories only, not on the host.
 - **A check that depends on where the code runs from gives another answer in the
   replica.** A sandbox rule that protects "the directory this code runs from"
   protects the replica there, not the live checkout. To compare an old and a
