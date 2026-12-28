@@ -1625,7 +1625,7 @@
       "hosts": [
         "claude"
       ],
-      "summary": "Opt-in comedy roast of the user, written from the prompts they typed to their coding agents lately: /roast on, off, now, status, lang, every. Off as installed; the plugin's UserPromptSubmit hook delivers one per period at an unannounced moment, only on a typed prompt in an attended session."
+      "summary": "Opt-in comedy roast of the user, written from their agent sessions, GitHub and Jira activity since the last one, private details masked: /roast on, off, now, status, lang, every. Off as installed; the plugin's UserPromptSubmit hook delivers one per period at an unannounced moment, only on a typed prompt in an attended session."
     }
   ],
   "collections": [

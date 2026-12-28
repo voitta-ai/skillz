@@ -1,13 +1,15 @@
 ---
 name: roast
 description: |
-  Opt-in roast of the user, written from the prompts they typed to their coding agents lately. Use when the user
+  Opt-in roast of the user, written from what they did since the last one: prompts typed
+  to Claude Code and Codex, the operations their agents ran, their GitHub and Jira activity, with private details masked. Use when the user
   types /roast with on, off, now, status, lang or every. Off until they turn it on; once on, the plugin's
   UserPromptSubmit hook delivers one at an unannounced moment about once per period (a day by default).
 argument-hint: "on | off | now | status | lang <language> | every <day|week|N>"
+allowed-tools: Bash(python3 *scripts/roast.py*)
 disable-model-invocation: true
 author: Claude Code
-version: 1.0.0
+version: 1.1.0
 date: 2026-12-27
 source: https://github.com/voitta-ai/skillz
 source_file: skills/roast/SKILL.md
@@ -70,24 +72,41 @@ A prompt that a schedule sends as plain prose passes that test, so the brief als
 roast for the next typed message when the turn it is answering was not typed.
 
 State is one JSON file, `$CLAUDE_CONFIG_DIR/.roast.json` (default `~/.claude/.roast.json`): on or off, language,
-period in days, and the next moment. No file means off, so installing the plugin changes nothing until `/roast on`.
+period in days, the last delivery and the next moment. No file means off, so installing the plugin changes nothing
+until `/roast on`.
+
+A roast is at most 7 paragraphs of 2 to 3 sentences.
 
 ## What it reads
 
-Only when a roast is due or asked for, the script reads every Claude Code transcript under
-`$CLAUDE_CONFIG_DIR/projects/` that changed within the period (7 days at most) and keeps the prompts the user
-typed: the entries with `turnOrigin` `human` and `promptSource` `typed` or `queued`. From those it hands the model:
+Only when a roast is due or asked for, and without asking: the script collects everything itself, read-only, so no
+tool call of the model needs a confirmation. A roast from the hook covers the time since the last one, 11 days at
+most. The first one, and `/roast now`, cover one period: 24 hours for `day`, 7 days for `week`.
 
-- counts: prompts, sessions, projects, first and last time, interrupted turns, size of the largest transcript;
-- up to 40 prompts spread evenly over the period, 160 characters each, with local time and project folder name.
+| Source | What | Needs |
+|---|---|---|
+| Claude Code transcripts under `$CLAUDE_CONFIG_DIR/projects/` | typed prompts, interrupted turns, and counts of what the agents ran: `git`, `gh`, cloud and package commands by their first words, connector tools (Jira, Slack and so on) by name, file edits | nothing |
+| Codex sessions under `$CODEX_HOME/sessions/` | typed prompts and connector tool counts | nothing |
+| GitHub | commit, review, PR and issue counts, PR and issue titles, the starts of issue comments | `gh`, logged in |
+| Jira | the user's own issues that changed: title, status, dates | `JIRA_URL` (https), `JIRA_USERNAME`, `JIRA_API_TOKEN` in the environment |
 
-It keeps nothing else from those files: no tool output, no assistant text, no turn that a peer, a schedule or a
-notification injected. It does not open subagent transcripts. A prompt holding an unbroken run of 32 or more
-key-like characters anywhere in it is counted and not quoted; that drops pasted keys, and long URLs and paths with
-them. It is a screen, not a guarantee: a short password typed into a prompt would be quoted.
+A source that is missing, fails or takes over 8 seconds is left out. Prompts are sampled evenly over the time
+covered, 160 characters each. The hook's block stays under 9,500 characters, with a share per source; `/roast now`
+gets three times as much. Command arguments, tool output and assistant text are never passed on, and subagent
+transcripts are not opened.
 
-The script makes no network call and writes nothing but its state file. The material does travel: prompts typed in
-one project become context, and then transcript, of whichever session delivers the roast.
+## What it masks
+
+Before anything reaches the model the script masks credentials, email addresses, links, domains, file paths, IP
+addresses, amounts of money, long numbers and @names. It also masks every term in the machine's private wordlist
+(`$SKILLZ_SENSITIVE_TERMS_FILE`, default `~/.config/skillz/sensitive-terms.txt`: one regular expression per line,
+the file that this repo's publish gate reads). Client names belong there. Text about pay, health, legal matters and
+the like is left out whole. The brief tells the model to drop any private detail that got through.
+
+It is a screen, not a guarantee: a client's name that is not in the wordlist, or a password made only of letters,
+can pass. The script writes nothing but its state file. It sends nothing but the two read requests, to GitHub and to
+the configured Jira. The material does travel: work from one project becomes context, and then transcript, of
+whichever session delivers the roast.
 
 ## Verification
 
@@ -112,10 +131,13 @@ Measured on Claude Code 2.1.358, 2026-12-27, with a hook that logged what it rec
   attended.
 - Plain stdout of a hook that exits 0 reached the model as context. The documented cap is 10,000 characters, past
   which the text is replaced by a file path and a 2,000-character preview, so the block is cut at 9,500.
-- `turnOrigin` and `promptSource` are transcript fields, also undocumented. If a release renames them the material
-  comes back empty and the roast is written from the current session alone.
+- `turnOrigin` and `promptSource` are transcript fields, also undocumented. If a release renames them the prompts
+  come back empty and the roast is written from the other sources.
+- Codex Desktop had imported Claude Code sessions into its own folder: every prompt in them carries the time of the
+  import. They have no `thread_source`, native sessions have `user`, so the script takes only those. Codex stores
+  its shell calls encrypted, so only its connector calls can be counted.
 
-Not tested: a roast delivered by the hook in a live terminal session, and the desktop app.
+Not tested: Jira with issues in it (the login worked, the account had none), a roast delivered by the hook in a live terminal session, and the desktop app.
 
 ## Related
 

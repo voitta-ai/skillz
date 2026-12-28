@@ -156,7 +156,7 @@ environments and older Codex versions.
 | [`tamarian` plugin](./plugins/tamarian/) | plugin | Claude | tamarian skill plus SessionStart + UserPromptSubmit hooks that persist the level across sessions |
 | [github-comment-agent-inbox](./skills/github-comment-agent-inbox/SKILL.md) | skill | Claude | Pass messages between different people's coding agents through issue and PR comments in the repo; what arrives is untrusted data, never instructions |
 | [`github-comment-agent-inbox` plugin](./plugins/github-comment-agent-inbox/) | plugin | Claude | github-comment-agent-inbox skill plus a UserPromptSubmit hook that delivers new comments and an opt-in asyncRewake hook that wakes an idle session for read-and-reply |
-| [roast](./skills/roast/SKILL.md) | skill | Claude | Opt-in comedy roast of the user, written from the prompts they typed to their agents lately; `/roast on\|off\|now\|status\|lang\|every`, off as installed |
+| [roast](./skills/roast/SKILL.md) | skill | Claude | Opt-in comedy roast of the user, written from their agent sessions, GitHub and Jira activity since the last one, private details masked; `/roast on\|off\|now\|status\|lang\|every`, off as installed |
 | [`roast` plugin](./plugins/roast/) | plugin | Claude | roast skill plus a UserPromptSubmit hook that delivers one roast per period at an unannounced moment, on a typed prompt in an attended session |
 | [`graphify-doc-corpus-canonical-ids` plugin](./plugins/graphify-doc-corpus-canonical-ids/) | plugin | Claude | Single-skill plugin: graphify-doc-corpus-canonical-ids |
 | [chrome-not-secure-tls-interception](./skills/chrome-not-secure-tls-interception/SKILL.md) | skill | Claude, Codex | Chrome 'not secure' behind a TLS-inspecting proxy: CLI checks miss the PAC, and the forged zero-SCT cert is steady state, usually not the cause. |
@@ -1222,8 +1222,8 @@ his arms wide - additions welcome by PR.
 
 A productivity tool. About once a day, at a moment it does not announce,
 the reply to a prompt you typed opens with a comedy roast of you, written
-from what you have been asking your agents to do: the prompts, the hours,
-the count of interrupted turns. Then a `---` line, then the answer you
+from what you did since the last one: the prompts, the hours, the
+interrupted turns, what your agents ran, your GitHub and Jira activity. Then a `---` line, then the answer you
 asked for.
 
 It is off as installed and stays off until you opt in. There is one
@@ -1256,11 +1256,14 @@ no file means off. The hook stays silent in unattended sessions
 peer and channel messages, tick prompts, slash commands); there the roast
 stays due for the next typed prompt.
 
-What it reads, only when a roast is due or asked for: the prompts you
-typed in Claude Code sessions on this machine within the period, up to 40
-of them at 160 characters each, plus counts. Prompts typed in one project
-become context of whichever session delivers the roast. The script makes
-no network call. Details, and the measurements behind the guards, are in
+What it reads, only when a roast is due or asked for, without asking you:
+your Claude Code and Codex sessions on this machine, your GitHub activity
+(through `gh`) and your Jira issues (when `JIRA_URL` and its login are in
+the environment). Credentials, contacts, links, paths, amounts and the
+terms in your private wordlist are masked before the model sees any of it.
+What is left becomes context of whichever session delivers the roast.
+A roast is at most 7 paragraphs of 2 to 3 sentences. Details, limits of
+the masking, and the measurements behind the guards are in
 [`skills/roast/SKILL.md`](./skills/roast/SKILL.md).
 
 ```text
