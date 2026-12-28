@@ -3,8 +3,8 @@ name: work-on-pr
 description: |
   Iteratively work on a GitHub pull request as the author. Watch for new review comments, issue comments, and inline threads; if nothing new exists yet, wait and re-check instead of exiting. For each actionable item, implement the fix in the PR worktree, run relevant tests, commit and push, reply with a summary and commit SHA, then re-request review from the reviewer. Continue until the PR is approved, merged or closed, or the user stops the loop. Also accepts an issue reference instead of a PR: in that case the skill creates the PR (if absent), guarantees the PR body contains `Closes #<issue>`, and then enters the watch loop. A bare problem statement works too — the skill opens the issue first, then takes the issue path. Optionally drives its own reviewer by running `codex-adversarial-pr-review` on the PR each round, so the loop closes without a second human. Use when you want the agent to own the start-PR or address-test-push-reply-wait cycle across multiple review rounds rather than handling a single review comment.
 author: Claude Code
-version: 1.17.0
-date: 2026-12-25
+version: 1.18.0
+date: 2026-12-27
 source: https://github.com/voitta-ai/skillz
 source_file: skills/work-on-pr/SKILL.md
 ---
@@ -483,10 +483,13 @@ command (see "Hosts that cannot self-schedule").
       verified are wrong by editing the saved payload with `jq`, keep
       the rest. See `codex-adversarial-pr-review` for the pattern.
 
-   c. **Post the judged payload:**
+   c. **Post the judged payload,** with this loop's round marker
+      added to the body (step 7f counts it):
       ```
+      jq '.body += "\n<!-- work-on-pr self-review -->"' \
+        /tmp/pr-<N>-review.json > /tmp/pr-<N>-post.json
       gh api repos/:owner/:repo/pulls/<N>/reviews --method POST \
-        --input /tmp/pr-<N>-review.json
+        --input /tmp/pr-<N>-post.json
       ```
       The findings land as ordinary PR review comments, so step 4
       picks them up on the next round with no extra machinery. Tag the
@@ -540,17 +543,22 @@ command (see "Hosts that cannot self-schedule").
         When two rounds running find their blocking issue in code
         that an earlier round's fix added, stop patching. Reconsider
         the design, and tell the user before the next round.
-      - **Stop after three rounds.** A round is one review posted on
-        the PR; count the reviews whose body carries the
-        `<!-- codex-adversarial-review sha=... -->` marker, so a
-        resumed loop gets the same count, and a step 7d retry that
-        posted nothing does not count. Check the count before step 7a.
-        When the third round still has a blocking finding, do not run
-        a fourth unless the user says to. Give the
-        user each open finding with its evidence, the code that no
-        round has reviewed yet (the last fix), and the options:
-        merge with a follow-up issue per open finding, one more
-        round, or redesign.
+      - **Stop after three rounds.** A round is one review this loop
+        posted on the PR: count the reviews whose body carries the
+        `<!-- work-on-pr self-review -->` marker from step 7c. A
+        resumed loop gets the same count, a step 7d retry that posted
+        nothing does not count, and a review someone ran outside this
+        loop (it carries only the script's own marker) does not
+        either. Reviews posted before work-on-pr 1.18.0 carry only the
+        script's marker; if the PR has any and you cannot tell which
+        this loop posted, ask the user how many rounds remain before
+        step 7a. Check the count before step 7a. With three rounds
+        posted, run no fourth unless the user says to, whatever the
+        third one found. Give the user each open finding with its
+        evidence, and the code that no round has reviewed yet: the
+        last fix, or any commit pushed after a clean third round.
+        Offer the options: merge with a follow-up issue per open
+        finding, one more round, or redesign.
 
 8. **Escalate to the user** when:
    - A reviewer asked for a scope change you cannot interpret without
