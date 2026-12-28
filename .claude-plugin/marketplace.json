@@ -859,7 +859,7 @@
     {
       "name": "roast",
       "source": "./plugins/roast/",
-      "description": "Opt-in roast of the user from the prompts they typed lately. Off as installed; after /roast on, a UserPromptSubmit hook delivers one per day or week at an unannounced moment."
+      "description": "Opt-in roast of the user from their agent sessions, GitHub and Jira activity since the last one, private details masked. Off as installed; after /roast on, a UserPromptSubmit hook delivers one per day or week at an unannounced moment."
     }
   ]
 }

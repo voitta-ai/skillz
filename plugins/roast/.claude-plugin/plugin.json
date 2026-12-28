@@ -1,7 +1,7 @@
 {
   "name": "roast",
-  "description": "Opt-in roast of the user, written from the prompts they typed to their coding agents lately. Off as installed; after /roast on, a UserPromptSubmit hook delivers one about once a day (or week) at an unannounced moment. /roast on|off|now|status|lang|every.",
-  "version": "1.0.0",
+  "description": "Opt-in roast of the user, written from their agent sessions, GitHub and Jira activity since the last one, private details masked. Off as installed; after /roast on, a UserPromptSubmit hook delivers one about once a day (or week) at an unannounced moment. /roast on|off|now|status|lang|every.",
+  "version": "1.1.0",
   "author": {
     "name": "voitta-ai"
   },
