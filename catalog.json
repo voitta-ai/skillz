@@ -1516,6 +1516,15 @@
       "summary": "Read a Claude Code transcript by metadata to tell what a safety-classifier stop did to a session, without opening the flagged content: the rows involved, whether a model answered again after a stop, the reply rows that go missing, what the log cannot tell, and the ways through that Anthropic documents. Ships a script that lists the events and the replies after each."
     },
     {
+      "name": "launchd-service-upgrade-replica-rehearsal",
+      "path": "skills/launchd-service-upgrade-replica-rehearsal/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Rehearse the upgrade or deploy script of a live launchd service on a replica of the install: a clone of the checkout, an APFS clone of the venv, and a launchctl stand-in first on PATH that passes print through with the working directory rewritten and refuses the restart. The script's real fetch, merge, dependency install and self-check run, and only the restart does not. Covers what stops a rehearsal, what the copied venv and the cloned checkout still point at, the pass mark, and the proof that the live install did not change."
+    },
+    {
       "name": "guarantee-path-census",
       "path": "skills/guarantee-path-census/SKILL.md",
       "hosts": [
@@ -1819,6 +1828,7 @@
         "github-org-security-baseline-rollout",
         "leaked-api-key-post-exposure-triage",
         "claude-code-safeguard-stop-forensics",
+        "launchd-service-upgrade-replica-rehearsal",
         "guarantee-path-census",
         "failing-test-break-commit-bisect",
         "llm-traffic-record-replay",
@@ -3895,6 +3905,19 @@
         "claude-code-safeguard-stop-forensics"
       ],
       "summary": "Single-skill plugin: claude-code-safeguard-stop-forensics."
+    },
+    {
+      "name": "launchd-service-upgrade-replica-rehearsal",
+      "claude_manifest": "plugins/launchd-service-upgrade-replica-rehearsal/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/launchd-service-upgrade-replica-rehearsal/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "launchd-service-upgrade-replica-rehearsal"
+      ],
+      "summary": "Single-skill plugin: launchd-service-upgrade-replica-rehearsal."
     },
     {
       "name": "guarantee-path-census",
