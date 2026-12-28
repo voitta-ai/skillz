@@ -549,7 +549,10 @@ command (see "Hosts that cannot self-schedule").
         resumed loop gets the same count, a step 7d retry that posted
         nothing does not count, and a review someone ran outside this
         loop (it carries only the script's own marker) does not
-        either. Check the count before step 7a. With three rounds
+        either. Reviews posted before work-on-pr 1.18.0 carry only the
+        script's marker; if the PR has any and you cannot tell which
+        this loop posted, ask the user how many rounds remain before
+        step 7a. Check the count before step 7a. With three rounds
         posted, run no fourth unless the user says to, whatever the
         third one found. Give the user each open finding with its
         evidence, and the code that no round has reviewed yet: the
