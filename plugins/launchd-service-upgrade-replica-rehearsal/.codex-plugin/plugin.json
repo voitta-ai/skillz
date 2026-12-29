@@ -1,0 +1,20 @@
+{
+  "name": "launchd-service-upgrade-replica-rehearsal",
+  "version": "1.0.0",
+  "description": "Rehearse the upgrade or deploy script of a live launchd service on a replica of the install: a clone of the checkout, an APFS clone of the venv, and a launchctl stand-in first on PATH that passes print through with the working directory rewritten and refuses the restart. The script's real fetch, merge, dependency install and self-check run, and only the restart does not. Covers what stops a rehearsal, what the copied venv and the cloned checkout still point at, the pass mark, and the proof that the live install did not change.",
+  "author": "voitta-ai",
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "keywords": [
+    "claude",
+    "codex",
+    "skills",
+    "macos",
+    "launchd",
+    "deployment",
+    "venv",
+    "dry-run"
+  ],
+  "skills": "./skills/"
+}
