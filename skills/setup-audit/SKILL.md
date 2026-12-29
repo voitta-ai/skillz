@@ -71,13 +71,16 @@ returns needs a fix at its cause, not another cleanup.
 ### Is a skill still needed?
 
 1. Run `skill_ab_test.py --out DIR --cap USD PATHS`.
-2. Run it again with `--strict` on every skill that scored full without itself.
-   Do not skip this. In the first audit 67 skills passed round one and only 29
-   passed the retest. A third fresh question can still fail one of those, so
-   retest the final candidates once more right before removing them.
-3. Propose retiring a skill only if it scored full twice with nothing leaked,
-   and it ships no script, no other skill refers to it, it has no open PR, and
-   it is not in regular use.
+2. Run it with `--strict` on every skill that scored full without itself, then
+   once more on the candidates that are left, with a new `--out` folder so that
+   it writes new questions. Do not skip this: one full score means little. In
+   the first audit 67 of 210 skills passed round one and 29 passed round two.
+   Of the eight chosen for removal, three passed round three.
+3. Read what the model missed. A missed warning about a wrong conclusion or a
+   destructive step is a reason to keep the skill, whatever the score.
+4. Propose retiring a skill only if it scored full in all three rounds with
+   nothing leaked, and it ships no script, no other skill refers to it, it has
+   no open PR, and it is not in regular use.
 
 The test shows that the model knows the answer when asked. It does not show
 that it would think of it unprompted in the middle of long work. Say so in the
