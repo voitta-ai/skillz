@@ -807,6 +807,11 @@
       "description": "Rehearse the upgrade or deploy script of a live launchd service on a replica of the install: a clone of the checkout, an APFS clone of the venv, and a launchctl stand-in first on PATH that passes print through with the working directory rewritten and refuses the restart. The script's real fetch, merge, dependency install and self-check run, and only the restart does not. Covers what stops a rehearsal, what the copied venv and the cloned checkout still point at, the pass mark, and the proof that the live install did not change."
     },
     {
+      "name": "stories-first",
+      "source": "./plugins/stories-first/",
+      "description": "Agree with the product owner on numbered, plain-language examples of what should happen before building, put each number in the name of its test, and list the examples that no test mentions. Ships a story template, a text for the agent's instructions, a guide for people, and a check script for Playwright."
+    },
+    {
       "name": "guarantee-path-census",
       "source": "./plugins/guarantee-path-census/",
       "description": "Review or finish a change whose deliverable is a rule, not a feature, by enumerating every path from input to the guarded output (immediate, batch, deferred, cross-process, staleness) instead of grading the decision point; seven construction rules and how to judge findings in this family."

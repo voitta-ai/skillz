@@ -1525,6 +1525,21 @@
       "summary": "Rehearse the upgrade or deploy script of a live launchd service on a replica of the install: a clone of the checkout, an APFS clone of the venv, and a launchctl stand-in first on PATH that passes print through with the working directory rewritten and refuses the restart. The script's real fetch, merge, dependency install and self-check run, and only the restart does not. Covers what stops a rehearsal, what the copied venv and the cloned checkout still point at, the pass mark, and the proof that the live install did not change."
     },
     {
+      "name": "stories-first",
+      "path": "skills/stories-first/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Agree with the product owner on numbered, plain-language examples of what should happen before building, put each number in the name of its test, and list the examples that no test mentions. Ships a story template, a text for the agent's instructions, a guide for people, and a check script for Playwright.",
+      "files": [
+        "GUIDE.md",
+        "TEMPLATE.md",
+        "agent-instructions.md",
+        "scripts/story-check.mjs"
+      ]
+    },
+    {
       "name": "guarantee-path-census",
       "path": "skills/guarantee-path-census/SKILL.md",
       "hosts": [
@@ -1829,6 +1844,7 @@
         "leaked-api-key-post-exposure-triage",
         "claude-code-safeguard-stop-forensics",
         "launchd-service-upgrade-replica-rehearsal",
+        "stories-first",
         "guarantee-path-census",
         "failing-test-break-commit-bisect",
         "llm-traffic-record-replay",
@@ -3918,6 +3934,19 @@
         "launchd-service-upgrade-replica-rehearsal"
       ],
       "summary": "Single-skill plugin: launchd-service-upgrade-replica-rehearsal."
+    },
+    {
+      "name": "stories-first",
+      "claude_manifest": "plugins/stories-first/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/stories-first/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "stories-first"
+      ],
+      "summary": "Single-skill plugin: stories-first."
     },
     {
       "name": "guarantee-path-census",
