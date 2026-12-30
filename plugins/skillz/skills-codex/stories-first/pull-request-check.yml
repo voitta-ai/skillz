@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: curl -fsSLO https://raw.githubusercontent.com/voitta-ai/skillz/v1.292.0/skills/stories-first/scripts/story-named.mjs
+      - run: curl -fsSLO https://raw.githubusercontent.com/voitta-ai/skillz/v1.292.1/skills/stories-first/scripts/story-named.mjs
       - run: node story-named.mjs stories
         env:
           PR_BODY: ${{ github.event.pull_request.body }}

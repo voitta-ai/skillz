@@ -11,4 +11,4 @@ Stories first. Before you change what a person can do in this product, also when
 6. Run git fetch, then story-check.mjs from the link below. In the pull request, list the gaps that are left, and name the stories: "Stories: LN2".
 7. A story is "Done" only after the product owner has tried it by hand.
 Numbers never change and are never used again. Bring technical questions to the technical lead, never to the product owner.
-How each step works, and the scripts: https://github.com/voitta-ai/skillz/tree/v1.292.0/skills/stories-first
+How each step works, and the scripts: https://github.com/voitta-ai/skillz/tree/v1.292.1/skills/stories-first

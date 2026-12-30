@@ -8,7 +8,7 @@ description: |
   (4) a person who is not a developer must approve what an agent will build.
   Not for refactoring, or for fixes that change no rule.
 author: Claude Code
-version: 1.1.0
+version: 1.1.1
 date: 2026-12-30
 source: https://github.com/voitta-ai/skillz
 source_file: skills/stories-first/SKILL.md
@@ -58,14 +58,14 @@ Without Playwright, replace the part of the script that asks for its list. The r
 The project keeps its own stories, names and places. The method and the scripts stay here, and the
 project points to one release of them:
 
-- The link in its instructions and the address in its workflow name a release, such as `v1.292.0`,
+- The link in its instructions and the address in its workflow name a release, such as `v1.292.1`,
   never `master`. Its rules then change only when someone changes that number in a pull request.
 - When the project has an older copy of a script, ask to remove it, or agents will run that one.
 - To have the skill itself at that release, run this in the project and commit
   `.claude/settings.json`:
 
   ```bash
-  claude plugin marketplace add voitta-ai/skillz@v1.292.0 --scope project
+  claude plugin marketplace add voitta-ai/skillz@v1.292.1 --scope project
   claude plugin install stories-first@skillz --scope project
   ```
 
@@ -160,7 +160,8 @@ none, and stops printing it once a test carries its number.
 - Not measured: whether approved examples catch more defects than an agent's own. The method is
   days old, has been used on one project, and no story there has gone through all the steps yet.
 - The template, the scripts and the maps were tried only on a small made-up library. The pull
-  request check was tried on made-up descriptions, not yet on a live pull request.
+  request check was tried on the descriptions of one project's last 40 pull requests, not yet on
+  a live one.
 - Alloy adds to careful reading and doesn't replace it. How often it pays is not measured.
 - The idea is not new. [Cucumber](https://github.com/cucumber/cucumber) ties tests to written
   examples, and [OpenFastTrace](https://github.com/itsallcode/openfasttrace) links numbered

@@ -1,6 +1,6 @@
 {
   "name": "stories-first",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Agree with the product owner on numbered, plain-language examples of what should happen before building, put each number in the name of its test, and list the examples that no test mentions. Ships a story template, a text for the agent's instructions, a guide for people, and a check script for Playwright.",
   "author": "voitta-ai",
   "homepage": "https://github.com/voitta-ai/skillz",
