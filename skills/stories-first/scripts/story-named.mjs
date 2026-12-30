@@ -18,14 +18,17 @@ function wrong(answer) {
   return retval;
 }
 
-// An answer is a line such as "Stories: LN2" or "Story LN2 (new): ...", with the list that is indented under it. Without such a line, it is
-// everything under a heading "Stories".
+// An answer is a line such as "Stories: LN2" or "Story LN2 (new): ...", with the text or list that belongs to it: what is indented under a list
+// item, or the rest of the paragraph and a list right after it. Without such a line, it is everything under a heading "Stories".
 const MISSING = 'Add a line such as "Stories: LN2", or "Stories: none, only moves files".';
 const visible = (process.env.PR_BODY ?? "").split(/<!--[\s\S]*?(?:-->|$)/).join(" "); // GitHub hides comments, also one that is never closed
 const answers = [];
 const section = [];
 let level = 0; // of the heading "Stories" we are under
 let indent = -1; // of the "Stories:" line we are under
+let item = false; // is that line a list item?
+let gap = false; // was there an empty line since?
+const ITEM = /^\s*(?:[-*+]\s|\d+[.)]\s|\|)/;
 for (const line of visible.split(/\r?\n/)) {
   const [, marks, title] = line.match(/^(#+) +(.*)$/) ?? [];
   const [, before, after] = line.match(/^[^\w#]*Stor(?:y|ies)\b([^:]*):(.*)$/i) ?? [];
@@ -36,9 +39,12 @@ for (const line of visible.split(/\r?\n/)) {
     else if (marks.length <= level) level = 0;
   } else if (before !== undefined) {
     indent = margin;
+    item = ITEM.test(line);
+    gap = false;
     answers.push(/^\W*none\b/i.test(after) ? after : `${before} ${after}`);
-  } else if (indent >= 0 && margin > indent) answers.push(`${answers.pop()}\n${line}`);
-  else if (margin >= 0) indent = -1;
+  } else if (margin < 0) gap = true;
+  else if (indent >= 0 && (margin > indent || (!item && (!gap || ITEM.test(line))))) answers.push(`${answers.pop()}\n${line}`);
+  else indent = -1;
   if (level && !marks) section.push(line);
 }
 const problems = (answers.length ? answers : [section.join("\n").trim()]).map(wrong);
