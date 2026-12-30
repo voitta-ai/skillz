@@ -1,0 +1,9 @@
+{
+  "Member$0": "Ben",
+  "Member$1": "Ann",
+  "start": "The book is on the shelf",
+  "+Promised": "The librarian promises it to {0} (HD1.1)",
+  "+Checked": "{0}'s card is checked (HD1.2)",
+  "+Took": "{0} takes the book (HD1.4)",
+  "end": "Both promises count, so each has to wait for the other (HD1.3). Nobody can take the book."
+}

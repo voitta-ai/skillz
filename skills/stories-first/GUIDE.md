@@ -42,7 +42,9 @@ In a small team, the first and the last can be the same person.
 
 1. **Say what you want.** Speaking is fine.
 2. **The agent writes the story,** on the page of that feature, from the
-   [template](./TEMPLATE.md).
+   [template](./TEMPLATE.md). When there are turns, time limits or people after the same
+   thing, it also looks for situations that nobody wrote down, [with Alloy](./ALLOY.md), and
+   shows you the steps to each problem as a picture.
 3. **The agent compares it with every other story,** also on branches that aren't merged.
    Two stories conflict when both can't be true for the same person at the same moment. It
    also objects to every step that asks for an account, information, money or time too early.
@@ -61,9 +63,11 @@ With this skill installed, tell your agent: "Set up stories first in this projec
 yourself:
 
 1. Make a folder `stories` in your project, and save the [template](./TEMPLATE.md) there.
-2. Save [`story-check.mjs`](./scripts/story-check.mjs) in the project's main folder.
+2. To run the program yourself, get [`story-check.mjs`](./scripts/story-check.mjs) and start it
+   in the project's main folder. Your agent takes it from this skill, so it needs no copy.
 3. Add [this text](./agent-instructions.md) to your agent's instructions, such as `CLAUDE.md`
-   or `AGENTS.md`.
+   or `AGENTS.md`. Its last line points to one release of this guide, so your rules change only
+   when you change that number.
 4. Begin with one feature that you are about to change anyway. Don't write pages for
    everything.
 
@@ -91,6 +95,26 @@ It compares what is committed on other branches with what is committed on yours,
 first. A story that was only renamed shows up as two stories too. If you test with something
 other than Playwright, replace the part that asks for its list. The rest stays.
 
+## A map of what can happen
+
+When something goes through three or more states, the agent draws a map on the story's page:
+
+```mermaid
+stateDiagram-v2
+  [*] --> Shelf
+  Shelf --> Promised: HD1.1 promised to a member
+  Promised --> Counts: HD1.2 card checked
+  Counts --> Taken: HD1.4 taken
+  Taken --> Shelf: brought back
+```
+
+Look for the arrow without a number. Nobody said what should happen when the book comes back while
+someone else waits. The program lists it:
+
+```
+Arrow:       Taken --> Shelf: brought back has no example (holds.md)
+```
+
 ## Trying it by hand, with a recorder
 
 The [Voitta browser extension](https://github.com/voitta-ai/voitta-bookmarklet) can record
@@ -107,5 +131,5 @@ fields, but not yet the ones inside web components.
 
 The method is days old and has been used on one project. No story there has gone through all
 seven steps yet. The template and the program were made for this guide, and tried only on the
-made-up library. If something in it gets in your way, please say so in the
+made-up library, and so were the maps and the Alloy step. If something in it gets in your way, please say so in the
 [Discussions](https://github.com/orgs/voitta-ai/discussions).

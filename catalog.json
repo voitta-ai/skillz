@@ -1533,10 +1533,16 @@
       ],
       "summary": "Agree with the product owner on numbered, plain-language examples of what should happen before building, put each number in the name of its test, and list the examples that no test mentions. Ships a story template, a text for the agent's instructions, a guide for people, and a check script for Playwright.",
       "files": [
+        "ALLOY.md",
         "GUIDE.md",
         "TEMPLATE.md",
         "agent-instructions.md",
-        "scripts/story-check.mjs"
+        "examples/hold.als",
+        "examples/hold.names.json",
+        "pull-request-check.yml",
+        "scripts/alloy-steps.mjs",
+        "scripts/story-check.mjs",
+        "scripts/story-named.mjs"
       ]
     },
     {
