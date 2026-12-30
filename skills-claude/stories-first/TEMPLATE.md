@@ -20,6 +20,8 @@ What should happen
 - **XX1.2** When something goes wrong, or someone tries what they may not do, then ...
 - **XX1.3** (by hand) Only for what no test can show, such as a real card: when ..., then ...
 
+When something here goes through three or more states: a map, with an example's number on each arrow.
+
 ## Not included
 
 What was left out on purpose, so that nobody builds it by accident.
