@@ -18,14 +18,30 @@ function wrong(answer) {
   return retval;
 }
 
-// An answer is on a line such as "Stories: LN2" or "Story LN2 (new): ...", or anywhere under a heading "Stories".
+// An answer is a line such as "Stories: LN2" or "Story LN2 (new): ...", with the list that is indented under it. Without such a line, it is
+// everything under a heading "Stories".
 const MISSING = 'Add a line such as "Stories: LN2", or "Stories: none, only moves files".';
 const visible = (process.env.PR_BODY ?? "").split(/<!--[\s\S]*?(?:-->|$)/).join(" "); // GitHub hides comments, also one that is never closed
-const answers = [
-  ...[...visible.matchAll(/^\W*Stor(?:y|ies)\b([^:\n]*):(.*)$/gim)].map(([, before, after]) => (/^\W*none\b/i.test(after) ? after : `${before} ${after}`)),
-  ...visible.split(/^(?=#+ )/m).filter((section) => /^#+ *Stor(?:y|ies)\s*$/im.test(section.split("\n")[0])).map((section) => section.replace(/^.*\n?/, "").trim()),
-];
-const problems = answers.map(wrong);
+const answers = [];
+const section = [];
+let level = 0; // of the heading "Stories" we are under
+let indent = -1; // of the "Stories:" line we are under
+for (const line of visible.split(/\r?\n/)) {
+  const [, marks, title] = line.match(/^(#+) +(.*)$/) ?? [];
+  const [, before, after] = line.match(/^[^\w#]*Stor(?:y|ies)\b([^:]*):(.*)$/i) ?? [];
+  const margin = line.search(/\S/);
+  if (marks) {
+    indent = -1;
+    if (/^\W*Stor(?:y|ies)\W*$/i.test(title)) level = marks.length;
+    else if (marks.length <= level) level = 0;
+  } else if (before !== undefined) {
+    indent = margin;
+    answers.push(/^\W*none\b/i.test(after) ? after : `${before} ${after}`);
+  } else if (indent >= 0 && margin > indent) answers.push(`${answers.pop()}\n${line}`);
+  else if (margin >= 0) indent = -1;
+  if (level && !marks) section.push(line);
+}
+const problems = (answers.length ? answers : [section.join("\n").trim()]).map(wrong);
 const found = problems.includes("") ? "" : (problems.find((text) => text !== MISSING) ?? MISSING);
 console.log(found || "The stories are named.");
 process.exitCode = found ? 1 : 0;
