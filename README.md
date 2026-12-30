@@ -385,6 +385,8 @@ environments and older Codex versions.
 | [`agent-evidence-review-item-check` plugin](./plugins/agent-evidence-review-item-check/) | plugin | Claude, Codex | Single-skill plugin: agent-evidence-review-item-check |
 | [jfr-perf-claim-verification](./skills/jfr-perf-claim-verification/SKILL.md) | skill | Claude, Codex | Check a JDK Flight Recorder (JFR) claim about a code path's CPU cost on a canary pod and a control pod before it is quoted as CPU: record both pods at the same time with the secret-bearing events off, copy out only the CPU events, count inclusive samples per frame, check that both pods sampled on one scale, measure how much Java-thread CPU the samples see, and report the per-request cost as a floor and an estimate, since JFR gives no ceiling. |
 | [`jfr-perf-claim-verification` plugin](./plugins/jfr-perf-claim-verification/) | plugin | Claude, Codex | Single-skill plugin: jfr-perf-claim-verification |
+| [aws-iam-narrowing-prove-nothing-breaks](./skills/aws-iam-narrowing-prove-nothing-breaks/SKILL.md) | skill | Claude, Codex | Prove from CloudTrail and Access Advisor records that an IAM narrowing (a new Deny, or a Condition such as ec2:Vpc on an Allow) breaks no real caller before prod: page lookup-events to the end, filter by role, resolve each touched resource (a deleted one through its create event) to the value the condition tests, read a controller's next inputs, and count a soak only if the narrowed path ran. |
+| [`aws-iam-narrowing-prove-nothing-breaks` plugin](./plugins/aws-iam-narrowing-prove-nothing-breaks/) | plugin | Claude, Codex | Single-skill plugin: aws-iam-narrowing-prove-nothing-breaks |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries
