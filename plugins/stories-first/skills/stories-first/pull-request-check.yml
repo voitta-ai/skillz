@@ -1,0 +1,16 @@
+# Copy to .github/workflows/stories.yml. Fails when a pull request's description names no story and gives no reason.
+name: Stories
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+permissions:
+  contents: read
+jobs:
+  named:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -fsSLO https://raw.githubusercontent.com/voitta-ai/skillz/v1.292.0/skills/stories-first/scripts/story-named.mjs
+      - run: node story-named.mjs stories
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
