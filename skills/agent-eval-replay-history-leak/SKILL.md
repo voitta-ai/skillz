@@ -10,7 +10,9 @@ description: |
   branches; (4) a task removes a file from the working tree and asks the agent
   to rewrite it; (5) you need to decide whether past replay results are valid;
   (6) a hidden-check eval scores defect fixtures against a clean control and
-  strict agents score perfectly.
+  strict agents score perfectly; (7) an agent's result is compared with the
+  best of a search over a fixed box of values, and the agent may pick values
+  outside that box.
   Covers why a worktree shares the future (object store, refs, `origin/*`,
   landing branches), why `git show HEAD:path` defeats deleting a file, a
   single-branch clone truncated at the parent as the fix, a transcript audit
@@ -18,8 +20,8 @@ description: |
   reconstruction, and the headless `claude -p` error shape that looks like an
   answer.
 author: Claude Code
-version: 1.0.0
-date: 2026-10-03
+version: 1.1.0
+date: 2026-12-17
 source: https://github.com/voitta-ai/skillz
 source_file: skills/agent-eval-replay-history-leak/SKILL.md
 ---
@@ -230,6 +232,58 @@ def cell_score(results, planted):
 Exclude `None` cells from the aggregate and report the void count next to the
 result.
 
+## A bounded baseline the agent can step outside
+
+The same family again, but here the comparison can flatter the agent. It does
+not need git history either.
+
+**Shape.** An agent's result is compared with the best that an optimizer
+found over a fixed box of values: a pre-registered search, a grid, a tuned
+baseline. The claim under test is that the agent does better by changing
+something the optimizer cannot, such as the structure or which quantities are
+inputs. But the agent also picks its own values, and nothing keeps them inside
+the optimizer's box.
+
+**What happened.** An agent allowed to change a parametric CAD model's
+parameterization reached a margin of 43 % where the registered values-only
+search had reached 19 %. Two of the agent's values lay outside that search's
+ranges: a count of 5 against a range of 1 to 4, and a height of 20 against a
+range up to 9. The search's own best already sat at the edge of the second
+range. So part or all of the gain could have come from the box, not from the
+structural change the claim was about. The registered control, the same
+search seeded with the agent's values mapped into the old inputs, could not
+settle it. In the old structure those values did not build (a derived outline
+crossed itself), and clipping them into the box broke them the same way, so
+the seed contributed nothing.
+
+### Rules
+
+1. **Compare the agent's values with the box before scoring.** List every
+   value outside the baseline's ranges, and every baseline best that sits at
+   or near a bound. Either one means the comparison measures the box as well
+   as the agent. Note what a bound-pinned value means physically: here the
+   values-only bests used the smallest notch their range allowed (0.3 mm),
+   which no check limited, while the agent kept 1.2 mm on purpose.
+2. **Run a widened control.** Rerun the baseline search with only those
+   ranges widened to cover the agent's values. Label it not pre-registered,
+   leave the registered verdict as it was, and report both. Here it reached
+   22 % against the registered 20 % and the agent's 43 %. Its best design
+   kept the count at 2 and used only part of the extra height, so the box
+   explained about 2 of the 23 points.
+3. **Find the quantity that caps the score, and compare it across arms.** The
+   score was the smaller of two margins on forces that scale together, so a
+   ratio R between the two forces fixes the best margin any force level can
+   give: (20 - 3R) / (20 + 3R) for limits of 20 and 3. The values-only bests
+   had R from 4.2 to 4.4, and the agent's design 2.6. Setting the
+   out-of-range count back into the box scaled both forces and left R where
+   it was. That separated "more of a value" from "a different structure"
+   more directly than more search did.
+4. **Seed only with values whose names keep their meaning.** When the agent's
+   values seed a baseline, carry a value over only where the input still
+   means the same thing, list the names whose meaning changed, and say so
+   when the mapped start cannot be evaluated at all: then it seeded nothing,
+   and the registered control is weaker than it looks.
+
 ## Verification
 
 - `cat-file -e <merge>` fails in every cell workspace.
@@ -239,6 +293,8 @@ result.
   the new number.
 - The original script accepts the clean control, every fixture violates only
   its planted defect, and no aggregated cell has a failed control.
+- No agent value lies outside the baseline's box, or a widened control ran
+  and is reported next to the registered result.
 
 ## Notes
 
