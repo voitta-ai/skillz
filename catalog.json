@@ -589,6 +589,15 @@
       "summary": "Upload a file via Playwright MCP when the input is hidden: unhide+tag via evaluate, upload by id, verify via CDN/S3 URL."
     },
     {
+      "name": "pr-amend-force-push-lost-to-racing-merge",
+      "path": "skills/pr-amend-force-push-lost-to-racing-merge/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "A review-fix amend + force-push that lands after the reviewer's squash-merge succeeds silently and never reaches the default branch: the merge snapshots the head GitHub had when the merge ran, the later force-push still updates the branch ref without any warning, and the default branch keeps the pre-review version. Use when: (1) you force-pushed to a PR branch while the PR was under active review or had auto-merge armed, (2) a merged PR's requested change is mysteriously absent from the default branch though your branch has it, (3) a stacked follow-up branch starts failing validation after a rebase on something the amendment fixed (e.g. terraform's `Error: Reference to undeclared resource`), (4) `git show origin/<default>:<file>` shows the pre-amendment shape of a file you know you fixed. Covers the post-push detection check, the tree-diff test that works despite squash-merge ancestry breakage, and the carry-the-fix-forward recovery."
+    },
+    {
       "name": "pre-open-source-credential-audit",
       "path": "skills/pre-open-source-credential-audit/SKILL.md",
       "hosts": [
@@ -1057,6 +1066,15 @@
       "summary": "Decide whether a new major of a security gate you consume is safe to adopt, when your product depends on a distinction the gate's own host does not. Covers replaying in your own semantics rather than the vendor's, the delegated-versus-unreadable collapse that makes a fail-closed consumer park everything, checking the tree a drift number was measured on, drawing the startup probe from the population the change affected rather than from the survivors, and asking the vendor to report what the verdict depended on."
     },
     {
+      "name": "credential-audit-rerun",
+      "path": "skills/credential-audit-rerun/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Resume a credential audit whose sweep manifest has gone stale: why versioned plugin caches expire recorded paths, the three things an unreadable span means and why a rotated file looks identical to a remediated one, the rule that 'could not read it' never becomes 'safe to delete', why a scrub that re-walks survives what a classifier that re-reads does not, and the two credential-bearing surfaces the audit itself creates while running."
+    },
+    {
       "name": "joined-audio-transcript-drift",
       "path": "skills/joined-audio-transcript-drift/SKILL.md",
       "hosts": [
@@ -1082,6 +1100,15 @@
         "codex"
       ],
       "summary": "Adopt a hand-installed macOS app into a Homebrew cask: --adopt runs sudo chgrp over the bundle, which macOS App Management (TCC) blocks for any terminal that lacks the grant, so it fails with 'Operation not permitted' after sudo already accepted the password and root does not help. Covers granting App Management and relaunching the terminal, why sudo brew is refused, the drag-to-Trash alternative that preserves user data, detaching the leftover DMG behind 'hdiutil: attach failed - Resource busy', and why piping brew through tail hides the error."
+    },
+    {
+      "name": "terraform-depends-on-defers-data-source-forced-replacement",
+      "path": "skills/terraform-depends-on-defers-data-source-forced-replacement/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "A terraform plan proposes `delete, create` (or \"must be replaced\") on a resource nothing in your diff touched, and the forcing attribute reads `(known after apply)`. Use when: (1) a plan shows `# forces replacement` on `name`, `bucket`, `identifier` or similar for a resource you did not edit, (2) the value is built from a `data` source such as `data.aws_region.current.id`, `data.aws_caller_identity.current.account_id` or `data.aws_availability_zones`, (3) the module declaring it has a module-level `depends_on`, (4) an apply already happened and a workload now fails with `The security token included in the request is invalid` or `The AWS Access Key Id you provided does not exist in our records` on a policy you can prove is correct. Covers why a module `depends_on` makes every data source inside it unknown at plan time, why that silently escalates to resource replacement, and why a replaced IAM role breaks running pods for up to an hour with errors that misdirect to IAM."
     },
     {
       "name": "vendor-api-registration-gate",
@@ -1178,6 +1205,15 @@
         "codex"
       ],
       "summary": "Turn an existing directory into an Obsidian vault on macOS by script rather than through the UI. Three traps: \"Create new vault\" always creates a new subfolder inside the location you pick, so pointing it at a tree yields an empty vault and \"Open folder as vault\" is the action you wanted; plain \"Excluded files\" entries match from the vault root, so node_modules/ hides the top-level folder while every nested one still shows, and only a segment-anchored regex userIgnoreFilter matches at depth; and the obsidian.json registry is rewritten when Obsidian exits, so it must be quit before the file is edited or the change is lost. Ships scripts/obsidian-vault-setup.sh, which backs up the registry, quits Obsidian with a guard, registers the root, merges exclusions into an existing app.json rather than replacing it, and reopens via obsidian://open. Also covers folding an older nested vault into the new one."
+    },
+    {
+      "name": "mcp-streamable-http-client-no-sdk",
+      "path": "skills/mcp-streamable-http-client-no-sdk/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Speak MCP over Streamable HTTP directly - JSON-RPC 2.0, one POST per request, SSE response body - instead of pulling the official SDK and its async stack for two or three round trips. Three edges account for most failures: send Accept: application/json, text/event-stream or some servers refuse; the body is SSE, so parse every data: line and keep the frame carrying result rather than the first one; and echo mcp-session-id only when initialize returned one rather than inventing it. Also covers joining the text parts of result.content (a tool result looks empty until you do) and honoring result.isError, which arrives on an HTTP 200. Ships a standard-library-only Python client and the curl equivalent."
     },
     {
       "name": "agent-eval-replay-history-leak",
@@ -1390,6 +1426,15 @@
         "codex"
       ],
       "summary": "Move a slow multi-platform (linux/amd64 + linux/arm64) image build in GitHub Actions off QEMU emulation: find the emulated steps in the buildkit log, replace the hand-written build job with Docker's reusable workflow docker/github-builder so each platform builds on a native runner, test it on a throwaway branch that cannot publish, add the layer cache and tell the owner what it does to unpinned dependencies, and verify the pushed image, its attestation signatures and every platform instead of trusting a green run."
+    },
+    {
+      "name": "python-sslcontext-alpn-403",
+      "path": "skills/python-sslcontext-alpn-403/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "A custom ssl.SSLContext passed to http.client/urllib loses ALPN http/1.1; TLS-scoring CDN edges then answer 403 regardless of User-Agent. Same-UA A/B, ALPN isolation, one-line fix."
     },
     {
       "name": "llm-rubric-clause-collision",
@@ -1733,6 +1778,7 @@
         "parallel-agent-session-collisions",
         "personal-skills-shadow-bundle-audit",
         "playwright-mcp-upload-hidden-file-input",
+        "pr-amend-force-push-lost-to-racing-merge",
         "pre-open-source-credential-audit",
         "prevent-committing-secrets",
         "python-ast-static-analyzer-scoping",
@@ -1777,9 +1823,11 @@
         "rename-session",
         "micronaut-endpoints-config-root-level",
         "consumed-gate-major-upgrade",
+        "credential-audit-rerun",
         "joined-audio-transcript-drift",
         "vendor-console-form-silent-noop",
         "homebrew-cask-adopt-app-management",
+        "terraform-depends-on-defers-data-source-forced-replacement",
         "vendor-api-registration-gate",
         "alert-paging-chain-verification",
         "cmux-knowledge-index",
@@ -1790,6 +1838,7 @@
         "macos-menubar-app-hidden-behind-notch",
         "prerelease-channel-version-gate",
         "obsidian-vault-scripted-setup",
+        "mcp-streamable-http-client-no-sdk",
         "agent-eval-replay-history-leak",
         "git-subtree-add-into-lfs-repo",
         "eks-running-image-from-amp-cadvisor",
@@ -1811,6 +1860,7 @@
         "supabase-edge-function-repo-audit",
         "supabase-local-stack-unreplayable-migrations",
         "github-actions-multiarch-image-native-runners",
+        "python-sslcontext-alpn-403",
         "llm-rubric-clause-collision",
         "gh-pr-edit-projects-classic-rest-fallback",
         "github-org-security-baseline-rollout",
@@ -2428,6 +2478,19 @@
         "playwright-mcp-upload-hidden-file-input"
       ],
       "summary": "Single-skill plugin: playwright-mcp-upload-hidden-file-input."
+    },
+    {
+      "name": "pr-amend-force-push-lost-to-racing-merge",
+      "claude_manifest": "plugins/pr-amend-force-push-lost-to-racing-merge/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/pr-amend-force-push-lost-to-racing-merge/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "pr-amend-force-push-lost-to-racing-merge"
+      ],
+      "summary": "Single-skill plugin: pr-amend-force-push-lost-to-racing-merge."
     },
     {
       "name": "pr-loop",
@@ -3293,6 +3356,19 @@
       "summary": "Single-skill plugin: consumed-gate-major-upgrade."
     },
     {
+      "name": "credential-audit-rerun",
+      "claude_manifest": "plugins/credential-audit-rerun/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/credential-audit-rerun/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "credential-audit-rerun"
+      ],
+      "summary": "Single-skill plugin: credential-audit-rerun."
+    },
+    {
       "name": "joined-audio-transcript-drift",
       "claude_manifest": "plugins/joined-audio-transcript-drift/.claude-plugin/plugin.json",
       "codex_manifest": "plugins/joined-audio-transcript-drift/.codex-plugin/plugin.json",
@@ -3330,6 +3406,19 @@
         "homebrew-cask-adopt-app-management"
       ],
       "summary": "Single-skill plugin: homebrew-cask-adopt-app-management."
+    },
+    {
+      "name": "terraform-depends-on-defers-data-source-forced-replacement",
+      "claude_manifest": "plugins/terraform-depends-on-defers-data-source-forced-replacement/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/terraform-depends-on-defers-data-source-forced-replacement/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "terraform-depends-on-defers-data-source-forced-replacement"
+      ],
+      "summary": "Single-skill plugin: terraform-depends-on-defers-data-source-forced-replacement."
     },
     {
       "name": "vendor-api-registration-gate",
@@ -3460,6 +3549,19 @@
         "obsidian-vault-scripted-setup"
       ],
       "summary": "Single-skill plugin: obsidian-vault-scripted-setup."
+    },
+    {
+      "name": "mcp-streamable-http-client-no-sdk",
+      "claude_manifest": "plugins/mcp-streamable-http-client-no-sdk/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/mcp-streamable-http-client-no-sdk/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "mcp-streamable-http-client-no-sdk"
+      ],
+      "summary": "Single-skill plugin: mcp-streamable-http-client-no-sdk."
     },
     {
       "name": "agent-eval-replay-history-leak",
@@ -3731,6 +3833,19 @@
         "github-actions-multiarch-image-native-runners"
       ],
       "summary": "Single-skill plugin: github-actions-multiarch-image-native-runners."
+    },
+    {
+      "name": "python-sslcontext-alpn-403",
+      "claude_manifest": "plugins/python-sslcontext-alpn-403/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/python-sslcontext-alpn-403/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "python-sslcontext-alpn-403"
+      ],
+      "summary": "Single-skill plugin: python-sslcontext-alpn-403."
     },
     {
       "name": "llm-rubric-clause-collision",

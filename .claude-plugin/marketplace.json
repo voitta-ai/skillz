@@ -372,6 +372,11 @@
       "description": "Mine all local Claude Code session transcripts for skills: inventory, condense 26-90x, fan out miners, tier the findings, ship serially."
     },
     {
+      "name": "pr-amend-force-push-lost-to-racing-merge",
+      "source": "./plugins/pr-amend-force-push-lost-to-racing-merge/",
+      "description": "An amend force-pushed after the reviewer'\\''s squash-merge vanishes silently - detection, recovery, and the auto-merge disarm."
+    },
+    {
       "name": "agent-host-skill-loading",
       "source": "./plugins/agent-host-skill-loading/",
       "description": "Make a non-Claude, non-Codex agent host load skillz-format SKILL.md files:"
@@ -567,6 +572,11 @@
       "description": "Single-skill plugin: consumed-gate-major-upgrade."
     },
     {
+      "name": "credential-audit-rerun",
+      "source": "./plugins/credential-audit-rerun/",
+      "description": "Resume a credential audit whose sweep manifest has gone stale. Why versioned plugin caches expire recorded paths, the three things an unreadable span means and why a rotated file looks identical to a remediated one, the rule that \"could not read it\" must never become \"safe to delete\", why a scrub that re-walks the filesystem survives what a classifier that re-reads the manifest does not, and the two credential-bearing surfaces the audit itself creates while running."
+    },
+    {
       "name": "joined-audio-transcript-drift",
       "source": "./plugins/joined-audio-transcript-drift",
       "description": "Keep timestamps aligned when joining many audio files into one: a lossless concat keeps every piece's gapless padding, so a transcript built from measured durations drifts later and later. Covers why frame counts do not fix it, when to encode once, and how to verify drift."
@@ -580,6 +590,11 @@
       "name": "homebrew-cask-adopt-app-management",
       "source": "./plugins/homebrew-cask-adopt-app-management/",
       "description": "Adopt a hand-installed macOS app into a Homebrew cask and get past the three ways it silently fails. Use when: (1) brew install --cask <app> --adopt dies on 'chgrp -hR admin ... exited with 1' with hundreds of 'Operation not permitted' lines even though sudo took the password, (2) sudo brew is refused as 'extremely dangerous and no longer supported', (3) a retry fails with 'hdiutil: attach failed - Resource busy' or 'Download failed', (4) an agent shell hits 'sudo: a terminal is required to read the password', (5) brew output piped through tail looks clean but the app version never changed. Root cause of (1) is macOS App Management (TCC) on the terminal app, not file permissions; root does not bypass it. Covers the App Management grant and relaunch, the no-adopt alternative that keeps user data, and detaching the leftover DMG."
+    },
+    {
+      "name": "terraform-depends-on-defers-data-source-forced-replacement",
+      "source": "./plugins/terraform-depends-on-defers-data-source-forced-replacement/",
+      "description": "A terraform plan proposes `delete, create` (or \"must be replaced\") on a resource nothing in your diff touched, and the forcing attribute reads `(known after apply)`. Use when: (1) a plan shows `# forces replacement` on `name`, `bucket`, `identifier` or similar for a resource you did not edit, (2) the value is built from a `data` source such as `data.aws_region.current.id`, `data.aws_caller_identity.current.account_id` or `data.aws_availability_zones`, (3) the module declaring it has a module-level `depends_on`, (4) an apply already happened and a workload now fails with `The security token included in the request is invalid` or `The AWS Access Key Id you provided does not exist in our records` on a policy you can prove is correct. Covers why a module `depends_on` makes every data source inside it unknown at plan time, why that silently escalates to resource replacement, and why a replaced IAM role breaks running pods for up to an hour with errors that misdirect to IAM."
     },
     {
       "name": "vendor-api-registration-gate",
@@ -630,6 +645,11 @@
       "name": "obsidian-vault-scripted-setup",
       "source": "./plugins/obsidian-vault-scripted-setup/",
       "description": "Turn an existing directory (a whole code or work tree) into an Obsidian vault on macOS by script: register it, pre-seed exclusions so build junk never appears, and fold older nested vaults into it. Use when: (1) the user picked \"Create new vault\" on a folder and got an EMPTY vault in a new subfolder, expecting the parent's contents; (2) you want a directory full of git repos as one vault without node_modules, dist, build, venv, __pycache__ or *.worktrees noise; (3) an \"Excluded files\" entry like node_modules/ only hides the top-level folder while nested ones still show; (4) you need to add, remove or replace vaults without clicking through the vault switcher; (5) an older vault lives inside the new one and its link and daily-note settings must carry over. Covers the obsidian.json registry and why Obsidian must be quit before editing it, segment-anchored regex userIgnoreFilters that match at any depth, the obsidian://open URL scheme, and merging nested vaults. Ships scripts/obsidian-vault-setup.sh."
+    },
+    {
+      "name": "mcp-streamable-http-client-no-sdk",
+      "source": "./plugins/mcp-streamable-http-client-no-sdk/",
+      "description": "Call an MCP (Model Context Protocol) server over Streamable HTTP from your own code without the MCP SDK - just an HTTP client that can POST and read a body. Use when: (1) you need to list or call a remote MCP server's tools from a runtime where pulling the official SDK and its asyncio stack is not worth it for a couple of calls; (2) a server exposes only an MCP endpoint (a path ending /mcp) and no plain REST; (3) your POST returns an SSE body of lines beginning \"data:\" instead of a single JSON object and json.loads() fails; (4) tools/list or tools/call appears to return nothing because you read the first SSE frame rather than the result frame, or sent no Accept header the server honors; (5) a tools/call result looks empty because content is a list of typed parts you did not join. Covers the initialize -> tools/list -> tools/call sequence, the SSE framing, optional mcp-session-id handling, and isError on an HTTP 200. Includes a dependency-free Python client and the curl equivalent."
     },
     {
       "name": "agent-eval-replay-history-leak",
@@ -735,6 +755,11 @@
       "name": "github-actions-multiarch-image-native-runners",
       "source": "./plugins/github-actions-multiarch-image-native-runners/",
       "description": "Move a slow QEMU-emulated multi-platform (amd64 + arm64) image build in GitHub Actions to native runners with Docker's reusable workflow, test it without publishing, add the layer cache knowing what it does to unpinned dependencies, and verify the pushed image and its signatures on ghcr."
+    },
+    {
+      "name": "python-sslcontext-alpn-403",
+      "source": "./plugins/python-sslcontext-alpn-403/",
+      "description": "Diagnose a 403 that Python urllib/http.client gets while curl and a browser get 200: a custom ssl.SSLContext drops ALPN http/1.1, so TLS-scoring CDN edges reject the handshake regardless of User-Agent. Same-UA A/B, ALPN isolation, one-line fix."
     },
     {
       "name": "llm-rubric-clause-collision",
