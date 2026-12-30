@@ -3,8 +3,8 @@ name: work-on-pr
 description: |
   Iteratively work on a GitHub pull request as the author. Watch for new review comments, issue comments, and inline threads; if nothing new exists yet, wait and re-check instead of exiting. For each actionable item, implement the fix in the PR worktree, run relevant tests, commit and push, reply with a summary and commit SHA, then re-request review from the reviewer. Continue until the PR is approved, merged or closed, or the user stops the loop. Also accepts an issue reference instead of a PR: in that case the skill creates the PR (if absent), guarantees the PR body contains `Closes #<issue>`, and then enters the watch loop. A bare problem statement works too — the skill opens the issue first, then takes the issue path. Optionally drives its own reviewer by running `codex-adversarial-pr-review` on the PR each round, so the loop closes without a second human. Use when you want the agent to own the start-PR or address-test-push-reply-wait cycle across multiple review rounds rather than handling a single review comment.
 author: Claude Code
-version: 1.18.0
-date: 2026-12-27
+version: 1.19.0
+date: 2026-12-30
 source: https://github.com/voitta-ai/skillz
 source_file: skills/work-on-pr/SKILL.md
 ---
@@ -63,7 +63,8 @@ Invoke when:
 Do NOT use when:
 
 - Just reviewing someone else's PR — see `review-pr-loop` instead.
-- The PR is already approved or merged — nothing to drive.
+- The PR is already merged, or approved at its current head — nothing
+  to drive.
 
 ## Solution
 
@@ -174,7 +175,8 @@ command (see "Hosts that cannot self-schedule").
 
    - **Human exit — an external approval that covers the current head.**
      - `reviewDecision == "APPROVED"` → stop, report success.
-     - Or fetch latest review: `gh api repos/:owner/:repo/pulls/<N>/reviews`,
+     - Or fetch latest review:
+       `gh api repos/:owner/:repo/pulls/<N>/reviews --paginate`,
        last entry `state == "APPROVED"` → stop.
      - Both need the approval to cover the current head. GitHub keeps
        `reviewDecision` at `APPROVED` after new pushes unless the repo
@@ -195,10 +197,24 @@ command (see "Hosts that cannot self-schedule").
        - A repo that dismisses stale approvals shows the review as
          `DISMISSED`. That approval no longer counts, so re-request
          its author whatever the delta.
-     - Or an issue comment whose body matches
-       `/\b(lgtm|ship it|approved|approve)\b/i` from a maintainer →
-       stop. A comment carries no commit, so it counts only if you
-       pushed nothing after it.
+     - Or an `LGTM` from a maintainer → stop. It is an issue comment
+       or a `COMMENT` review whose body matches
+       `/\b(lgtm|ship it|approved|approve)\b/i`, and both of these hold:
+       - **It approves.** The pattern only finds candidates: it also
+         matches "I can't approve this yet". Read the sentence. A
+         step-7 review is never one, whatever its verdict line says.
+       - **It covers the current head.** Take the review's `commit_id`,
+         or the SHA that the comment names, and check it like an
+         approval above. A comment that names no SHA counts only if
+         nobody pushed after it: not you, a co-author, a bot or
+         "Update branch". Commit dates do not show when a push
+         happened; `gh api "repos/<head-owner>/<head-repo>/activity?ref=refs/heads/<headRefName>"`
+         does. When in doubt, treat it as a stale approval.
+     - An `LGTM` posted under your own login by the paired
+       `review-pr-loop` (its tag, not yours) ends this loop too, but it
+       is not independent approval. Report it as a self-review `LGTM`
+       for that SHA, and leave the merge to the user, as for the codex
+       exit below.
    - **Codex exit — a clean adversarial review.** When this loop
      drives its own review via step 7, the codex side can never
      produce a GitHub approval: if the posting identity is the PR
@@ -248,12 +264,22 @@ command (see "Hosts that cannot self-schedule").
      continue the loop.
 
 4. **Determine what's new since last addressed.**
-   - "Last addressed" anchor = max(committed_at of head commit,
-     created_at of last issue comment posted by the authenticated
-     user). Compute via:
+   - **A review or comment is new until one of your replies names its
+     ID** (step 6f). Do not decide this by date. The merge commit from
+     "Update branch", or your own reply, can be newer than a review you
+     have not read; a date filter then hides that review for good, and
+     the reviewer waits for an answer that never comes.
+   - A reply that names no ID (written by hand, or by this skill before
+     1.19.0) counts when it plainly answers the item. When in doubt the
+     item is still new: check it against the current code, and answer
+     it by ID.
+   - `anchor_ts` is only a clock, for the pacing in step 5, the status
+     line and the stale-cache check below. It is max(committed_at of
+     head commit, created_at of last issue comment posted by the
+     authenticated user). Compute via:
      - `gh api repos/:owner/:repo/commits/<headRefOid> --jq .commit.committer.date`
-     - `gh api repos/:owner/:repo/issues/<N>/comments
-        --jq '[.[] | select(.user.login == "<me>")] | last | .created_at'`
+     - `gh api repos/:owner/:repo/issues/<N>/comments --paginate |
+        jq -r '[.[] | select(.user.login == "<me>")] | last | .created_at'`
    - Note: the response from `GET /repos/{owner}/{repo}/commits/{ref}` nests
      commit metadata under `.commit.*`. The top-level `.committer` is the
      GitHub user object (login/id), not the commit timestamp —
@@ -261,13 +287,18 @@ command (see "Hosts that cannot self-schedule").
      `.commit.author.date`: committer date moves on rebase, author date does
      not, so committer date better reflects "when did this commit hit the
      branch".
-   - Take the MAX. Call it `anchor_ts`.
    - Fetch all three comment surfaces:
-     - reviews: `gh api repos/:owner/:repo/pulls/<N>/reviews`
-     - issue comments: `gh api repos/:owner/:repo/issues/<N>/comments`
-     - inline review comments: `gh api repos/:owner/:repo/pulls/<N>/comments`
-   - Filter to items with `submitted_at > anchor_ts` (reviews) or
-     `created_at > anchor_ts` (comments) AND author != self.
+     - reviews: `gh api repos/:owner/:repo/pulls/<N>/reviews --paginate`
+     - issue comments: `gh api repos/:owner/:repo/issues/<N>/comments --paginate`
+     - inline review comments: `gh api repos/:owner/:repo/pulls/<N>/comments --paginate`
+   - Keep `--paginate` on every list call. GitHub returns 30 items per
+     page, oldest first, so without it the newest ones are missing. With
+     `--jq`, the filter runs once per page; pipe to `jq` when it needs
+     the whole list.
+   - Keep the items that none of your replies names AND author != self.
+     Skip an item that asks for nothing: an empty review that only
+     carries inline comments (each has its own ID), a bot summary, a
+     thank-you, the reviewer's note that its round cap is reached.
    - **Shared-identity caveat (do not filter `author != self` by
      login alone).** The `author != self` test is only reliable when
      the reviewer and you post under *distinct* GitHub identities.
@@ -276,12 +307,13 @@ command (see "Hosts that cannot self-schedule").
      side tags `[claude]` and the reviewer side tags `[codex]`, both
      posting as the same user), a `select(.user.login != "<me>")`
      filter hides the reviewer's reviews/comments and the loop never
-     sees the feedback. Under shared identity, discriminate by
-     `timestamp > anchor_ts` **plus** the model tag (`[codex]` vs
-     `[claude]`) in the body, not by login: anything newer than your
-     anchor that you did not just post is actionable, regardless of
-     login. (Detect shared identity by checking whether the reviewer's
-     posts carry the *other* tag under your own login.) Reserve the
+     sees the feedback. Under shared identity, discriminate by the
+     model tag (`[codex]` vs `[claude]`) in the body, not by login: a
+     post without your own tag that none of your replies names is
+     actionable, regardless of login, and only posts with your tag
+     count as your replies. (Detect shared identity by checking
+     whether the reviewer's posts carry the *other* tag under your
+     own login.) Reserve the
      login-based `author != self` filter for genuinely separate
      identities. See `review-pr-loop` and the
      `docs/pr-review-workflow.md` "GitHub identity caveat".
@@ -297,15 +329,16 @@ command (see "Hosts that cannot self-schedule").
      newer comments / reviews already exist at the origin. Hit the
      PR timeline endpoint instead:
      ```
-     gh api "repos/:owner/:repo/issues/<N>/timeline?per_page=100" \
+     gh api "repos/:owner/:repo/issues/<N>/timeline?per_page=100" --paginate \
        -H "Accept: application/vnd.github.mockingbird-preview+json"
      ```
      The timeline returns `commented`, `reviewed`, `line-commented`,
      `merged`, and `closed` events with `created_at` / `submitted_at`
-     timestamps. For each event whose timestamp is newer than
-     `anchor_ts` and whose actor is not self, hydrate the referenced
-     comment / review by ID via single-resource fetch (which does
-     not exhibit the same staleness):
+     timestamps. For each comment or review event whose ID none of your
+     replies names, and whose actor is not self (under a shared login,
+     go by the tag as above), hydrate the referenced comment / review
+     by ID via single-resource fetch (which does not exhibit the same
+     staleness):
      - issue comment: `gh api repos/:owner/:repo/issues/comments/<id>`
      - review: `gh api repos/:owner/:repo/pulls/<N>/reviews/<id>`
      - inline review comment: `gh api repos/:owner/:repo/pulls/comments/<id>`
@@ -396,9 +429,12 @@ command (see "Hosts that cannot self-schedule").
       `Bash(git -C * push origin feature/*)` form so either cwd
       shape works without a prompt.
 
-   f. **Post a reply.** Body explains what was done and references
-      the commit SHA. Use `gh pr comment <N> --body-file /tmp/...` —
-      `--body-file`, not `-b`, to dodge shell quoting.
+   f. **Post a reply.** Body explains what was done, references the
+      commit SHA and names the ID of each item it answers (`review 999`,
+      `comment 888`, `inline comment 777`), also when you reply in the
+      item's own thread or push nothing. Step 4 goes by that ID.
+      Use `gh pr comment <N> --body-file /tmp/...` — `--body-file`,
+      not `-b`, to dodge shell quoting.
       For inline review-thread replies, use
       `gh api repos/:owner/:repo/pulls/<N>/comments/<comment_id>/replies
        -F body=@/tmp/reply.md` or the `--in-reply-to` form of `gh
@@ -571,7 +607,8 @@ command (see "Hosts that cannot self-schedule").
 
 9. **Re-check exit conditions** (step 2) after each address cycle. A
    reviewer that approved AND left a final comment is still
-   approved.
+   approved, as long as the approval covers the head that you just
+   pushed.
 
 10. **After each addressed cycle, return to waiting.** Adaptive delay:
    - Just pushed a fix → 270s (cache-warm, expect quick reviewer
@@ -599,7 +636,7 @@ nothing changed. Format suggestion:
 ```
 PR #<N> r<round> | state=<OPEN/MERGED/CLOSED> head=<sha7>
 watch-mode=<durable|in-process-only|suspend-resumable> anchor=<iso>
-new-since-anchor=<n reviews, m issue comments, k inline comments>
+unanswered=<n reviews, m issue comments, k inline comments>
 action=<addressing:<id> | idle wait | exit:<reason> | watch stopped:<reason> | watch suspended:<reason>>
 next=<delaySeconds>s
 ```
@@ -969,7 +1006,8 @@ this host class. This mirrors the reviewer-side protocol in
 
 ### Reply convention
 
-- Always reference the commit SHA: `Addressed in 6f23a45.`
+- Always reference the commit SHA and the ID you answer:
+  `Addressed in 6f23a45 (review 999).`
 - Summarize the fix in ≤4 sentences, then a short code block when
   useful.
 - Don't restate the reviewer's text.
@@ -977,11 +1015,13 @@ this host class. This mirrors the reviewer-side protocol in
   if needed.
 - When the host/model identity is known, prefix the reply body with
   a short tag such as `[codex]` or `[claude]` (e.g.
-  `[claude] Addressed in 6f23a45.`). If the identity cannot be
+  `[claude] Addressed in 6f23a45 (review 999).`). If the identity cannot be
   determined, omit the tag rather than guessing. This mirrors the
   reviewer-side rule in `review-pr-loop` — once a PR has several
   rounds the tag is the fastest way to scan who-said-what without
-  opening every comment.
+  opening every comment. When the reviewer posts under the same login,
+  always tag, and with your role: `[claude author]`. Two agents of one
+  model cannot be told apart otherwise.
 
 ### Worktree + branch hygiene
 
@@ -1011,7 +1051,7 @@ After invoking, expect to see (per iteration):
   resumable host limitation, never a silent stop.
 - One commit pushed per round (only when there were actionable
   comments).
-- One reply posted per addressed comment.
+- One reply posted per addressed comment, naming its ID.
 - When the optional step-7 self-review is enabled: one review posted
   per round, tagged `[codex]`, with a saved `/tmp/pr-<N>-review.json`
   payload that matches what was posted.
@@ -1032,6 +1072,8 @@ Exit signals:
 - `reviewDecision == APPROVED` by an approval that covers the current
   head: its `commit_id` is the head, or the PR's own delta since it is
   empty (step 2) → summary + stop.
+- A maintainer's `LGTM`, as a comment or a `COMMENT` review, that covers
+  the current head by the same check → summary + stop.
 - PR merged/closed → summary + stop.
 - User says "stop" / interrupts → summary + stop.
 - Step-7 self-review returns zero blocking findings on two
@@ -1043,9 +1085,9 @@ Not exit signals:
 - A single zero-finding self-review (step 7d).
 - A self-review that errored or returned no result — that is a failed
   round, and reading it as clean is the exact shape of skillz#212.
-- Any `event: COMMENT` review posted by the author identity. GitHub
-  will not let that identity `APPROVE`, so its absence carries no
-  information.
+- A step-7 review, or any other `event: COMMENT` review by the author
+  identity without an `LGTM` for the current head. GitHub will not let
+  that identity `APPROVE`, so its absence carries no information.
 
 ## Example
 
@@ -1062,13 +1104,13 @@ Iteration 1:
 Iteration 2:
 - `gh pr view 20` → state=OPEN, headRefName=`feature/foo`,
   reviewDecision=`CHANGES_REQUESTED`.
-- Reviews since anchor → one new review (id 999, state COMMENTED).
+- Reviews that no reply of mine names → one (id 999, state COMMENTED).
 - Read body: "Annotation calls flagged as destructive — that's
   wrong under PEP 563."
 - Implement fix in worktree, run `python3 -m unittest discover
   tests`, commit, push.
 - Post reply via `gh pr comment 20 --body-file /tmp/reply.md`
-  starting with "Addressed in <sha>."
+  starting with "Addressed in <sha> (review 999)."
 - Review 999's author is not in `reviewRequests` any more →
   `gh pr edit 20 --add-reviewer <login>`.
 - `ScheduleWakeup(delaySeconds=270, prompt="/work-on-pr 20",
@@ -1076,8 +1118,8 @@ Iteration 2:
 
 Iteration 3 (270s later):
 - Anchor = new head commit committed_at.
-- No new reviews/comments. Bump to `ScheduleWakeup(delaySeconds=1800,
-  ...)`
+- Every review and comment is answered. Bump to
+  `ScheduleWakeup(delaySeconds=1800, ...)`
 
 Iteration 8:
 - Latest review state == APPROVED, and its commit_id == headRefOid
@@ -1117,15 +1159,15 @@ User: "/work-on-pr Issue https://github.com/foo/bar/issues/42"
 ## Notes
 
 - **State derivation, not persistence**: each invocation re-derives
-  what's new from GitHub timestamps and the bot's own posted
-  comments. No local state file is needed.
+  what's new from GitHub: the IDs that its own posted replies name.
+  No local state file is needed.
 - **Invoking before comments exist is expected.** The skill's job is
   to watch the PR until feedback arrives, not to treat an empty poll
   as completion.
 - **Approval phrase detection** is heuristic. A maintainer comment
   with the literal words "I approve" without using the GitHub
-  approve button counts here; if false-positive risk is high in a
-  given project, restrict to the `reviewDecision` field only.
+  approve button counts here, if it covers the current head (step 2);
+  if false-positive risk is high in a given project, restrict to the `reviewDecision` field only.
 - **Inline review comments** (`pulls/N/comments`) are threaded;
   replying requires `--in-reply-to` or the dedicated `/replies`
   endpoint. Issue comments use `gh pr comment` / `gh issue comment`.
