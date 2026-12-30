@@ -181,7 +181,8 @@ SDK    = custom app / automation layer
 If the author loop and reviewer loop use the **same GitHub identity**,
 GitHub will not treat the reviewer as an independent approver of their
 own PR (it rejects `--approve` / `--request-changes` on your own PR). In
-that case the reviewer loop posts a normal comment with explicit intent:
+that case the reviewer loop posts a `COMMENT` review with explicit intent.
+It covers the commit recorded in that review and nothing newer:
 
 ```text
 LGTM from automated/self-review perspective.
