@@ -8,7 +8,8 @@ const known = pages.flatMap((name) => [...readFileSync(`${FOLDER}/${name}`, "utf
 
 function problem(body) {
   let retval = "";
-  const [, answer] = body.replace(/<!--[\s\S]*?-->/g, "").match(/^\W*Stor(?:y|ies)\b[^:\n]*:[ *]*(.*)$/im) ?? [];
+  const visible = body.split(/<!--[\s\S]*?(?:-->|$)/).join(" "); // GitHub hides comments, also one that is never closed
+  const [, answer] = visible.match(/^\W*Stor(?:y|ies)\b[^:\n]*:[ *]*(.*)$/im) ?? [];
   const named = [...new Set((answer ?? "").match(/\b[A-Z]{1,3}\d+\b/g) ?? [])];
   const unknown = named.filter((number) => !known.includes(number));
   const none = answer?.match(/^\W*none\b\W*(.*)/i);
