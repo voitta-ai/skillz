@@ -1,10 +1,10 @@
 ---
 name: review-pr-loop
 description: |
-  Iteratively review a GitHub pull request across multiple rounds. Each round, read the linked issue(s), prior review comments, issue comments, and inline threads before reviewing only the new diff or the author's latest response. If no author response exists yet, wait and re-check instead of exiting. Leave structured feedback (REQUEST_CHANGES, COMMENT, or APPROVE) and continue until you approve, the PR is merged or closed, or the user stops the loop. Use when you are the reviewer on a non-trivial PR and want the agent to own the back-and-forth review cycle rather than doing a one-shot review.
+  Iteratively review a GitHub pull request across multiple rounds. Each round, read the linked issue(s), prior review comments, issue comments, and inline threads before reviewing only the new diff or the author's latest response. If no author response exists yet, wait and re-check instead of exiting. Leave structured feedback (REQUEST_CHANGES, COMMENT, or APPROVE) and continue until the PR is merged or closed, or the user stops the loop; after an approval, keep a slower watch for new commits. Use when you are the reviewer on a non-trivial PR and want the agent to own the back-and-forth review cycle rather than doing a one-shot review.
 author: Claude Code
-version: 1.10.0
-date: 2026-12-06
+version: 1.11.0
+date: 2026-12-30
 source: https://github.com/voitta-ai/skillz
 source_file: skills/review-pr-loop/SKILL.md
 ---
@@ -63,7 +63,7 @@ Do NOT use when:
   for a genuinely separate reviewer identity, or when the multi-round
   conversation with a human author is itself the point.
 - A one-shot review is enough — use `pr-review-toolkit:review-pr`.
-- The PR is already approved or merged.
+- The PR is already merged.
 
 ## Solution
 
@@ -109,8 +109,10 @@ forces termination.
 While the loop is active, do not send a terminal/final handoff
 message just to summarize status. Use progress/status updates only.
 Only end the invocation when one of these terminal conditions fires:
-you approved / said `LGTM` or equivalent, the PR merged or closed, or
-the user explicitly stopped the loop. The only non-terminal handoffs
+the PR merged or closed, or the user explicitly stopped the loop. Your
+own approval or `LGTM` is not one of them: the author can still push,
+and then asks for a review from a loop that must still be there. Keep
+polling at the slower cadence of step 10. The only non-terminal handoffs
 that may end the current iteration are a real durable wake-up that was
 actually scheduled, or — on a host that can neither schedule a wake-up
 nor stay alive in-process — a resumable suspend that hands back an
@@ -128,23 +130,26 @@ iteration:
       - The PR must address *those* requirements, not just whatever
         the author wrote.
 
+   Pass `--paginate` to every list call below. GitHub returns 30 items
+   per page, oldest first, so without it the newest ones are missing.
+
    b. **All prior reviews on this PR.**
-      - `gh api repos/:owner/:repo/pulls/<N>/reviews` — every review,
+      - `gh api repos/:owner/:repo/pulls/<N>/reviews --paginate` — every review,
         not just yours, in submitted_at order.
       - For each, fetch body + any inline review-comment thread:
-        `gh api repos/:owner/:repo/pulls/<N>/reviews/<id>/comments`
+        `gh api repos/:owner/:repo/pulls/<N>/reviews/<id>/comments --paginate`
       - Build a mental ledger of: what was raised, who raised it,
         whether the author addressed it, whether the addressor
         explicitly confirmed.
 
    c. **All issue comments on this PR.**
-      - `gh api repos/:owner/:repo/issues/<N>/comments`.
+      - `gh api repos/:owner/:repo/issues/<N>/comments --paginate`.
       - Include the author's "Addressed in <sha>" replies — those
         index which commits map to which feedback.
 
    d. **All inline review comments** (the diff-anchored threads):
-      - `gh api repos/:owner/:repo/pulls/<N>/comments` returns the
-        flat list; threads are reconstructed via `in_reply_to_id`.
+      - `gh api repos/:owner/:repo/pulls/<N>/comments --paginate` returns
+        the flat list; threads are reconstructed via `in_reply_to_id`.
 
    Skipping this step is the most common review failure mode: you
    re-raise an objection that was already discussed three rounds
@@ -158,21 +163,26 @@ iteration:
 
 3. **Check exit conditions.**
    - `reviewDecision == APPROVED` AND latest APPROVED review is
-     yours AND that review's `commit_id` equals `headRefOid` → stop,
-     already done. An approval of an older head is not done. GitHub
+     yours AND that review's `commit_id` equals `headRefOid` → nothing
+     to review. Go to step 10 and keep polling. An approval of an older head is not done. GitHub
      keeps `reviewDecision` at `APPROVED` after new pushes unless the
      repo dismisses stale approvals, so the commits after your
      approval are unreviewed. Go on to step 4.
    - If this is a self-review and your latest review/comment on the PR
      clearly expresses approval (`LGTM`, `APPROVE`, or equivalent,
-     optionally prefixed with a model tag), treat that as goal reached
-     and stop unless the user explicitly asked you to keep watching
-     through merge / close.
+     optionally prefixed with a model tag), check it the same way: the
+     commit it covers is a review's `commit_id`, or the SHA that a plain
+     comment names. Only an `LGTM` that covers `headRefOid` counts. For
+     an older head, or a comment that names no SHA, go on to step 4.
    - PR merged/closed → stop.
 
 4. **Determine what's new since your last review.**
-   - "Last review anchor" = your last review on this PR, or `null`
-     if none. Keep two of its fields: `commit_id` (the head you
+   - "Last review anchor" = the last review with a body that this loop
+     posted on this PR, or `null` if none. An empty `COMMENTED` review
+     is never the anchor, nor a round for the cap in step 8: GitHub
+     creates one, on the newest commit, for every inline reply, also
+     the author's under a shared login. A review with the
+     `<!-- work-on-pr self-review -->` marker is the author's. Keep two of its fields: `commit_id` (the head you
      reviewed) and `submitted_at`.
    - New code: `commit_id != headRefOid` AND the step-6 delta is not
      empty. Do not pick commits by date. A rebase gives every commit
@@ -194,8 +204,18 @@ iteration:
      response. Reserve the login-based filter for genuinely separate
      identities. See the `docs/pr-review-workflow.md` "GitHub identity
      caveat" and `work-on-pr`.
-   - If there is no new code and no new author response since the
-     anchor, skip the review steps for this pass and go to step 10.
+   - **Your approval was dismissed.** A repo that dismisses stale
+     approvals does this on a push, even one that only updated the base,
+     and the author then waits for you. If your last review is
+     `DISMISSED` and was an approval (`dismissed_review.state` in the
+     timeline's `review_dismissed` event), that is something new: read
+     the delta, which can be empty, and post a verdict for the current
+     head. If a person dismissed it, answer their dismissal message.
+   - After the round cap, a head that you already reported is not new.
+     The cap comment names it (step 8).
+   - If there is no new code, no new author response since the anchor
+     and no dismissed approval, skip the review steps for this pass and
+     go to step 10.
 
 5. **First round (no prior review by you)**:
    - Treat the entire PR diff as in scope.
@@ -289,45 +309,62 @@ iteration:
    - No blocking findings but unresolved questions → `COMMENT`.
    - **Round cap.** A round is one review that you posted on this
      PR. When your third round still has a blocking finding, do not
-     post a fourth review on your own. Give the user each open
-     blocking finding with its evidence, and three options: merge
-     with one follow-up issue per open finding, one more round, or
-     drop the PR. Keep polling, and post again only after the user
-     picks one. Without a round cap, single PRs went 8 and 18 rounds.
+     post a fourth blocking review on your own. Say so once on the PR,
+     in a plain comment (a review would count as a round): which
+     findings are open, the SHA you read, and that the user decides
+     what happens next.
+     Give the user each open blocking finding with its evidence, and
+     three options: merge with one follow-up issue per open finding,
+     one more round, or drop the PR. Keep polling, and read each new
+     head once. The cap does not hold back an approval: when nothing
+     blocks any more, approve. Otherwise edit that comment to the new
+     SHA and what is still open, tell the user, and post a review only
+     after the user picks an option. Without a round cap, single PRs
+     went 8 and 18 rounds.
 
 9. **Leave the review.**
-   - Single-shot review with inline comments:
-     `gh pr review <N> --request-changes --body-file /tmp/body.md`
-     `gh pr review <N> --approve --body-file /tmp/body.md`
-     `gh pr review <N> --comment --body-file /tmp/body.md`
-   - Inline comments anchored to specific lines: use
-     `gh api -X POST repos/:owner/:repo/pulls/<N>/reviews
-      -f body=... -f event=...
-      -f 'comments[][path]=...' -f 'comments[][line]=...'
-      -f 'comments[][body]=...'`
-     so each blocking finding lands next to the offending line.
+   - Post through the REST API, with `commit_id` set to the head you
+     read (step 2's `headRefOid`):
+
+     ```bash
+     jq -n --arg sha "<headRefOid>" --arg event APPROVE \
+       --rawfile body /tmp/body.md \
+       '{commit_id: $sha, event: $event, body: $body}' > /tmp/review.json
+     gh api repos/:owner/:repo/pulls/<N>/reviews --input /tmp/review.json
+     ```
+
+     `event` is `APPROVE`, `REQUEST_CHANGES` or `COMMENT`. Without a
+     `commit_id`, GitHub records the newest commit, so a push that lands
+     while you read would count as reviewed. `gh pr review` has no option
+     to name the commit, so do not use it here.
+   - Inline comments anchored to specific lines: add
+     `comments: [{path, line, side, body}, ...]` to the same JSON, so
+     each blocking finding lands next to the offending line.
    - Prefer inline comments whenever a finding maps cleanly to a line
      in the current diff. A single review pass may therefore submit one
      top-level review body plus several inline file comments.
-   - Use `--body-file`, not `-b`, to dodge shell quoting (see
-     `gh-git-heredoc-body-file`).
-   - In approval-gated sandboxes, preflight the write operations
-     likely to recur in this loop: `gh pr review` and any inline
-     `gh api .../reviews` posts. Reuse already-approved prefixes when
-     possible, and do not treat "approval needed" as loop completion.
+   - Keep the body in a file, never on the command line, to dodge shell
+     quoting (see `gh-git-heredoc-body-file`).
+   - In approval-gated sandboxes, preflight the write operation that
+     recurs in this loop: the `gh api .../reviews` post. Reuse
+     already-approved prefixes when possible, and do not treat
+     "approval needed" as loop completion.
    - When the host/model identity is known, prefix every submitted
      top-level review body and inline comment with a short tag such as
      `[codex]` or `[claude]`. If the identity cannot be determined,
-     omit the tag rather than guessing.
+     omit the tag rather than guessing. When the author posts under the
+     same login, always tag, and with your role: `[claude reviewer]`.
+     Two agents of one model cannot be told apart otherwise.
 
 10. **Schedule next wake-up** unless the loop terminated.
     - Default cadence: **30 seconds**, every pass, idle or active.
     - If the user asks for a different cadence (for example
       "slow down to 180s"), treat that as the active poll interval for
       the rest of the invocation unless the user changes it again.
-    - The loop continues until a stop condition fires (you approved /
-      said `LGTM` or equivalent, PR merged/closed, or user
-      interrupts). Only those terminal conditions end the loop;
+    - After you approve or say `LGTM`, poll every **270 seconds**. When
+      something new lands, go back to the default cadence.
+    - The loop continues until a stop condition fires (PR merged/closed,
+      or user interrupts). Only those terminal conditions end the loop;
       everything else, including idle passes, reschedules.
     - If `ScheduleWakeup` exists and actually survives the current
       turn in this host, use it.
@@ -348,7 +385,8 @@ iteration:
 
 ### Pacing
 
-- Target poll interval: **30 seconds** (idle and active alike).
+- Target poll interval: **30 seconds** (idle and active alike), and
+  270 seconds once you have approved the current head.
   Frequent polling burns cache but matches user-stated preference
   for tight visibility on PR turnaround.
 - A user-provided override (for example `180s`) replaces the default
@@ -379,7 +417,7 @@ iteration:
   or by saying "slow down to <N>s"; keep using that override on
   subsequent passes until changed.
 - Stop conditions still take precedence over the cadence — never
-  reschedule after approve / merge / close / user-stop.
+  reschedule after merge / close / user-stop.
 
 ### Hosts that cannot self-schedule
 
@@ -463,8 +501,8 @@ If the watch loop is no longer running in this invocation, say so
 explicitly instead of implying polling is still happening, and use the
 right token for why:
 
-- `action=watch stopped:<reason>` — a terminal stop: you approved /
-  said `LGTM`, the PR merged or closed, or the user stopped the loop.
+- `action=watch stopped:<reason>` — a terminal stop: the PR merged or
+  closed, or the user stopped the loop.
 - `action=watch suspended:host cannot self-schedule; resume with
   /review-pr-loop <N>` — the host has no durable scheduler and cannot
   keep the invocation alive even with a blocking `sleep` (not codex —
@@ -481,8 +519,7 @@ handle.
 
 Before any terminal/final handoff, force this checklist:
 
-1. Did a real stop condition fire (approve / `LGTM` / merge / close /
-   user stop)?
+1. Did a real stop condition fire (merge / close / user stop)?
 2. Was a durable wake-up actually scheduled?
 3. Can this invocation stay alive in-process to sleep and re-poll
    (codex can — a blocking shell `sleep` holds the session open)? If
@@ -516,9 +553,8 @@ these patterns to `~/.claude/settings.json#permissions.allow`:
 {
   "permissions": {
     "allow": [
-      "Bash(gh pr review:*)",
       "Bash(gh pr comment:*)",
-      "Bash(gh api repos/*/pulls/*/reviews)",
+      "Bash(gh api repos/*/pulls/*/reviews:*)",
       "Bash(gh api repos/*/pulls/*/comments)",
       "Bash(gh api repos/*/pulls/*/comments/*/replies)",
       "Bash(gh issue comment:*)",
@@ -528,15 +564,11 @@ these patterns to `~/.claude/settings.json#permissions.allow`:
 }
 ```
 
-- `gh pr review` is THE main reviewer write — `--approve`,
-  `--request-changes`, `--comment`. The default voitta-yolt
-  bundle classifies it as UNSAFE; on yolt builds containing
-  voitta-ai/voitta-yolt#36 the explicit allow pattern is
-  honored (see `work-on-pr` for the equivalent author-side
-  notes).
-- The `/reviews` POST and `/comments/<id>/replies` POST entries
-  cover the inline-comment path when `gh pr review` is not
-  enough.
+- The `/reviews` POST is THE main reviewer write: every event and
+  its inline comments (step 9). The `/comments/<id>/replies` POST
+  answers in an existing thread. If a PreToolUse hook such as
+  voitta-yolt still asks, see `work-on-pr` for the author-side
+  notes.
 - `Edit(//tmp/**)` covers the heredoc-to-file pattern used for
   every review body (`/tmp/body.md`, `/tmp/r<N>.md`,
   `/tmp/approval.md`). Heredoc files must live in `/tmp/`, not
@@ -625,15 +657,14 @@ When approving, include a one-sentence summary of what's done in
 this round (not the whole PR history). The author already has the
 history.
 
-**Reviewing your own PR.** GitHub rejects `--approve` and
-`--request-changes` events when the reviewer is the PR author
+**Reviewing your own PR.** GitHub rejects `APPROVE` and
+`REQUEST_CHANGES` events when the reviewer is the PR author
 (`GraphQL: Review Can not approve / request changes on your own
-pull request`). On self-review, use `--comment` and include explicit
-LGTM / "blocking" language so the paired `work-on-pr` skill (or a
-later merger) can read intent. Unless the user explicitly asked to
-keep watching through merge / close, an explicit self-review approval
-comment counts as goal reached for this review loop and should stop the
-watch. Do not retry the same `--approve` call expecting a different
+pull request`). On self-review, use the `COMMENT` event and include
+explicit LGTM / "blocking" language so the paired `work-on-pr` skill (or
+a later merger) can read intent. That `LGTM` covers the review's
+`commit_id` and nothing newer; the paired skill checks it like an
+approval. Do not retry the same `APPROVE` call expecting a different
 answer.
 
 ## Verification
@@ -651,19 +682,24 @@ After invoking, expect (per iteration):
   expect a `watch suspended:host cannot self-schedule; resume with
   /review-pr-loop <N>` handoff instead — a resumable host limitation,
   never a silent stop.
-- One `gh pr review` call.
+- One review posted, with `commit_id` set to the head you read.
 - Either a `ScheduleWakeup`, an in-process sleep / poll loop, or
   termination.
 - No `final` / terminal handoff while the loop is still in watch mode.
 
 Exit signals:
 
-- You approved → stop.
 - PR closed/merged → stop.
 - User stops loop → stop.
-- Third round with a blocking finding still open → give the user the
-  open findings and the three options of the round cap (step 8). Keep
-  polling, and post again only on the user's choice.
+
+Not exit signals:
+
+- You approved, or said `LGTM` → keep polling every 270 seconds until
+  the PR is merged or closed.
+- Third round with a blocking finding still open → one comment on the
+  PR, and give the user the open findings and the three options of the
+  round cap (step 8). Keep polling. Approve if a later head resolves
+  everything; post anything else only on the user's choice.
 - 20 idle wake-ups → notify/escalate to the user, but keep polling
   unless the user explicitly stops the loop.
 
@@ -692,7 +728,7 @@ Iteration 1:
 - Cross-check diff against #16's three repros. Find:
   - blocking: alias resolution is source-order dependent.
   - blocking: imports inside dead branches still bind.
-- `gh pr review 20 --request-changes --body-file /tmp/r1.md`
+- Post `REQUEST_CHANGES` with `commit_id` = the head read (step 9).
 - `ScheduleWakeup(270s, "/review-pr-loop 20", reason="left
   REQUEST_CHANGES; expect quick turnaround")`
 
@@ -716,8 +752,8 @@ Iteration 6:
 
 Iteration 7:
 - Author removed annotation walk. Re-read everything. No new
-  blocking. `gh pr review 20 --approve --body-file /tmp/approval.md`
-- Stop.
+  blocking. Post `APPROVE` with `commit_id` = the head read.
+- Poll every 270s until the PR is merged → stop.
 
 ## Notes
 
@@ -746,11 +782,11 @@ Iteration 7:
   reasoning on top. Subsequent rounds are usually narrow enough to
   do directly.
 - **Approval phrase in comments**: if you choose to communicate
-  approval via a plain comment ("LGTM") rather than the GitHub
-  approve button, the paired `work-on-pr` skill recognizes this.
-  Prefer the explicit `--approve` event so `reviewDecision`
-  reflects it.
-- **gh CLI vs API**: `gh pr review` for the event; `gh api` for
+  approval via a plain comment rather than the GitHub approve button,
+  name the commit you read (`LGTM <sha>`): a comment records none, and
+  the paired `work-on-pr` skill needs it to see what the `LGTM` covers.
+  Prefer the explicit `APPROVE` event so `reviewDecision` reflects it.
+- **gh CLI vs API**: `gh api` for posting reviews (step 9), for
   per-thread inline comments and for fetching review bodies by ID.
 - **Scheduler fallback**: if `ScheduleWakeup` is unavailable in the
   host agent, keep the current turn alive with `sleep` + re-poll
