@@ -49,9 +49,10 @@ Ask with AskUserQuestion. List what is left in the question itself. Options:
 
 Follow any other answer as given.
 
-Handoff file: in a git repository with a `.claude/` folder, update this
-conversation's existing progress file there, or create
-`.claude/handoff-<topic>-<date>.md`. Elsewhere, ask where to put it. For each
+Handoff file: if the user's instructions say where progress or handoffs go,
+follow them. Otherwise, in a git repository with a `.claude/` folder, update
+the existing progress file there, or create `.claude/handoff-<topic>-<date>.md`.
+Elsewhere, ask where to put it. For each
 open item write task, guardrails, done when, and verification. Add the current
 state and the paths, branches and pull requests involved. Never include keys,
 secrets or IDs. Say what a running background task will lose when the session
