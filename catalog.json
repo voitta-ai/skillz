@@ -1691,6 +1691,15 @@
         "codex"
       ],
       "summary": "Before an IAM narrowing (a new Deny, or a Condition such as ec2:Vpc on an Allow) reaches prod, prove from usage records that no real caller breaks: CloudTrail Event History per action, paged to the end and filtered by role; each touched resource resolved to the value the condition tests, a deleted one through its create event; a controller's next-reconcile inputs; Access Advisor at action level; a soak counts only if the narrowed path ran."
+    },
+    {
+      "name": "fresh-install-rehearsal-on-own-machine",
+      "path": "skills/fresh-install-rehearsal-on-own-machine/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Rehearse a documented fresh install on the maintainer's own Mac as if it were another person's, so that the README's commands run for real and nothing reaches the live install. Covers the clean shell (env -i, scratch HOME, system PATH), clones without credentials and the system credential helper that an empty HOME still leaves, the stock python3 against a hashed lock file and pip's misleading error, a launchctl stand-in that answers as a host with no job, a start-up probe that counts one stop per unset variable, and why the tree must stay out of temp directories when the project confines writes."
     }
   ],
   "collections": [
@@ -1898,7 +1907,8 @@
         "container-rebuild-dependency-drift",
         "agent-evidence-review-item-check",
         "jfr-perf-claim-verification",
-        "aws-iam-narrowing-prove-nothing-breaks"
+        "aws-iam-narrowing-prove-nothing-breaks",
+        "fresh-install-rehearsal-on-own-machine"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -4176,6 +4186,18 @@
       ],
       "skills": [
         "aws-iam-narrowing-prove-nothing-breaks"
+      ]
+    },
+    {
+      "name": "fresh-install-rehearsal-on-own-machine",
+      "claude_manifest": "plugins/fresh-install-rehearsal-on-own-machine/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/fresh-install-rehearsal-on-own-machine/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "fresh-install-rehearsal-on-own-machine"
       ]
     }
   ],

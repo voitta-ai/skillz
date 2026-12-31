@@ -1,0 +1,20 @@
+{
+  "name": "fresh-install-rehearsal-on-own-machine",
+  "version": "1.0.0",
+  "description": "Rehearse a documented fresh install on the maintainer's own Mac as if it were another person's, without touching the live install: an empty environment with a scratch HOME and the system PATH, clones without credentials, the stock python3 against a hashed lock file, a stand-in for launchctl, a start-up probe that counts the stops at unset variables, and a tree kept out of temp directories when the project confines writes.",
+  "author": "voitta-ai",
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "keywords": [
+    "claude",
+    "codex",
+    "skills",
+    "macos",
+    "launchd",
+    "install",
+    "onboarding",
+    "dry-run"
+  ],
+  "skills": "./skills/"
+}

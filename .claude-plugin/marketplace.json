@@ -885,6 +885,11 @@
       "name": "aws-iam-narrowing-prove-nothing-breaks",
       "source": "./plugins/aws-iam-narrowing-prove-nothing-breaks/",
       "description": "Prove from CloudTrail and Access Advisor records that an IAM narrowing (a new Deny, or a Condition such as ec2:Vpc on an Allow) breaks no real caller before prod: page lookup-events to the end, filter by role, resolve each touched resource (a deleted one through its create event) to the value the condition tests, read a controller's next inputs, and count a soak only if the narrowed path ran."
+    },
+    {
+      "name": "fresh-install-rehearsal-on-own-machine",
+      "source": "./plugins/fresh-install-rehearsal-on-own-machine/",
+      "description": "Rehearse a documented fresh install on the maintainer's own Mac as if it were another person's, without touching the live install: an empty environment with a scratch HOME and the system PATH, clones without credentials, the stock python3 against a hashed lock file, a stand-in for launchctl, a start-up probe that counts the stops at unset variables, and a tree kept out of temp directories when the project confines writes."
     }
   ]
 }
