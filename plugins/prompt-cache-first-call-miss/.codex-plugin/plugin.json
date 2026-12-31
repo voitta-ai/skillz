@@ -1,0 +1,10 @@
+{
+  "name": "prompt-cache-first-call-miss",
+  "version": "1.0.0",
+  "description": "An agent loop's prompt cache can look healthy (75-90% cached) while the first model call of every turn reads nothing: per-turn text (date, asker, thread) at the top of or inside the marked system prompt breaks the cross-turn prefix. Diagnose by splitting cached share by step index, fix by splitting the system prompt into a stable and a per-turn message and marking by index (litellm's role injection point marks both), and check the wire shape offline with a stub server.",
+  "author": "voitta-ai",
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}

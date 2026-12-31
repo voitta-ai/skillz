@@ -387,6 +387,8 @@ environments and older Codex versions.
 | [`jfr-perf-claim-verification` plugin](./plugins/jfr-perf-claim-verification/) | plugin | Claude, Codex | Single-skill plugin: jfr-perf-claim-verification |
 | [aws-iam-narrowing-prove-nothing-breaks](./skills/aws-iam-narrowing-prove-nothing-breaks/SKILL.md) | skill | Claude, Codex | Prove from CloudTrail and Access Advisor records that an IAM narrowing (a new Deny, or a Condition such as ec2:Vpc on an Allow) breaks no real caller before prod: page lookup-events to the end, filter by role, resolve each touched resource (a deleted one through its create event) to the value the condition tests, read a controller's next inputs, and count a soak only if the narrowed path ran. |
 | [`aws-iam-narrowing-prove-nothing-breaks` plugin](./plugins/aws-iam-narrowing-prove-nothing-breaks/) | plugin | Claude, Codex | Single-skill plugin: aws-iam-narrowing-prove-nothing-breaks |
+| [prompt-cache-first-call-miss](./skills/prompt-cache-first-call-miss/SKILL.md) | skill | Claude, Codex | Find and fix the prompt-cache miss on the first model call of every agent turn, which aggregate cache figures hide |
+| [`prompt-cache-first-call-miss` plugin](./plugins/prompt-cache-first-call-miss/) | plugin | Claude, Codex | Single-skill plugin: prompt-cache-first-call-miss |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries

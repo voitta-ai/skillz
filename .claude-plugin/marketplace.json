@@ -885,6 +885,11 @@
       "name": "aws-iam-narrowing-prove-nothing-breaks",
       "source": "./plugins/aws-iam-narrowing-prove-nothing-breaks/",
       "description": "Prove from CloudTrail and Access Advisor records that an IAM narrowing (a new Deny, or a Condition such as ec2:Vpc on an Allow) breaks no real caller before prod: page lookup-events to the end, filter by role, resolve each touched resource (a deleted one through its create event) to the value the condition tests, read a controller's next inputs, and count a soak only if the narrowed path ran."
+    },
+    {
+      "name": "prompt-cache-first-call-miss",
+      "source": "./plugins/prompt-cache-first-call-miss/",
+      "description": "Single-skill plugin: prompt-cache-first-call-miss."
     }
   ]
 }

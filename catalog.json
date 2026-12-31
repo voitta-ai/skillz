@@ -1691,6 +1691,18 @@
         "codex"
       ],
       "summary": "Before an IAM narrowing (a new Deny, or a Condition such as ec2:Vpc on an Allow) reaches prod, prove from usage records that no real caller breaks: CloudTrail Event History per action, paged to the end and filtered by role; each touched resource resolved to the value the condition tests, a deleted one through its create event; a controller's next-reconcile inputs; Access Advisor at action level; a soak counts only if the narrowed path ran."
+    },
+    {
+      "name": "prompt-cache-first-call-miss",
+      "path": "skills/prompt-cache-first-call-miss/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "An agent loop's prompt cache can look healthy (75-90% cached) while the first model call of every turn reads nothing: per-turn text (date, asker, thread) at the top of or inside the marked system prompt breaks the cross-turn prefix. Diagnose by splitting cached share by step index, fix by splitting the system prompt into a stable and a per-turn message and marking by index (litellm's role injection point marks both), and check the wire shape offline with a stub server.",
+      "files": [
+        "scripts/capture_request.py"
+      ]
     }
   ],
   "collections": [
@@ -1898,7 +1910,8 @@
         "container-rebuild-dependency-drift",
         "agent-evidence-review-item-check",
         "jfr-perf-claim-verification",
-        "aws-iam-narrowing-prove-nothing-breaks"
+        "aws-iam-narrowing-prove-nothing-breaks",
+        "prompt-cache-first-call-miss"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -4177,6 +4190,19 @@
       "skills": [
         "aws-iam-narrowing-prove-nothing-breaks"
       ]
+    },
+    {
+      "name": "prompt-cache-first-call-miss",
+      "claude_manifest": "plugins/prompt-cache-first-call-miss/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/prompt-cache-first-call-miss/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "prompt-cache-first-call-miss"
+      ],
+      "summary": "Single-skill plugin: prompt-cache-first-call-miss."
     }
   ],
   "defaults": {
