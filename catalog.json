@@ -1324,6 +1324,20 @@
       "summary": "Find which deploy change made a rare per-pod error start, or become more frequent, on Kubernetes: compute the error's rate per ReplicaSet against an exposure count (scrapes, requests), then diff the ReplicaSet pod templates. Use when: (1) a rare WARN or exception \"came up recently\" and the new image is the default suspect; (2) Prometheus `up=0` / failed scrapes must be split into pod startup/shutdown noise and steady-state failures; (3) you have a handful of events and must judge whether a before/after difference is real."
     },
     {
+      "name": "setup-audit",
+      "path": "skills/setup-audit/SKILL.md",
+      "files": [
+        "scripts/footprint.py",
+        "scripts/orphans.py",
+        "scripts/skill_ab_test.py",
+        "scripts/usage.py"
+      ],
+      "hosts": [
+        "claude"
+      ],
+      "summary": "Audit a Claude Code setup (skills, base prompt, hooks, plugins, MCP servers, leftover processes, idle repositories): measure first, then put each removal to the user as a question. Ships a with/without test of skills, usage counts from transcripts, tokens per request, orphaned-process and description-length checks."
+    },
+    {
       "name": "followups",
       "path": "skills/followups/SKILL.md",
       "files": [
@@ -1851,6 +1865,7 @@
         "sensitive-terms-wordlist-suggest",
         "rare-error-onset-replicaset-attribution",
         "followups",
+        "setup-audit",
         "zone-topology-spread-cannot-move-packed-pods",
         "agent-doc-drift-audit",
         "helm-chart-repo-migration-parity",
@@ -3705,6 +3720,17 @@
         "rare-error-onset-replicaset-attribution"
       ],
       "summary": "Single-skill plugin: rare-error-onset-replicaset-attribution."
+    },
+    {
+      "name": "setup-audit",
+      "claude_manifest": "plugins/setup-audit/.claude-plugin/plugin.json",
+      "hosts": [
+        "claude"
+      ],
+      "skills": [
+        "setup-audit"
+      ],
+      "summary": "Single-skill plugin: setup-audit."
     },
     {
       "name": "followups",
