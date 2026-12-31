@@ -1656,6 +1656,18 @@
         "claude"
       ],
       "summary": "Opt-in comedy roast of the user, written from their agent sessions, GitHub and Jira activity since the last one, private details masked: /roast on, off, now, status, lang, every. Off as installed; the plugin's UserPromptSubmit hook delivers one per period at an unannounced moment, only on a typed prompt in an attended session."
+    },
+    {
+      "name": "agent-evidence-review-item-check",
+      "path": "skills/agent-evidence-review-item-check/SKILL.md",
+      "files": [
+        "scripts/item_source_check.py"
+      ],
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "An agent-drafted evidence review can pass a verbatim-quote check and still attach a quote to the wrong claim, actor, run or table, because the gate pools a section's sources and the drafting agent saw only fetch-tool excerpts. Covers the per-item cited-source check script with its attribution mode for synthesis text, an independent item-level verifier given the full texts, whole-item corrections marked as the editor's, one rule per claim applied to every work, and keyword scans that include verbs and non-Latin text."
     }
   ],
   "collections": [
@@ -1860,7 +1872,8 @@
         "prior-art-before-building",
         "youtube-subtitles-as-text",
         "claude-desktop-code-session-peers",
-        "container-rebuild-dependency-drift"
+        "container-rebuild-dependency-drift",
+        "agent-evidence-review-item-check"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -4103,6 +4116,18 @@
         "roast"
       ],
       "summary": "Roast plugin: roast skill plus a UserPromptSubmit hook that delivers one roast per period."
+    },
+    {
+      "name": "agent-evidence-review-item-check",
+      "claude_manifest": "plugins/agent-evidence-review-item-check/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/agent-evidence-review-item-check/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "agent-evidence-review-item-check"
+      ]
     }
   ],
   "defaults": {

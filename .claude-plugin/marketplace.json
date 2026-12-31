@@ -870,6 +870,11 @@
       "name": "roast",
       "source": "./plugins/roast/",
       "description": "Opt-in roast of the user from their agent sessions, GitHub and Jira activity since the last one, private details masked. Off as installed; after /roast on, a UserPromptSubmit hook delivers one per day or week at an unannounced moment."
+    },
+    {
+      "name": "agent-evidence-review-item-check",
+      "source": "./plugins/agent-evidence-review-item-check/",
+      "description": "Check an evidence or literature review that agents drafted from fetched excerpts before publishing it or building a synthesis on it: a verbatim-quote gate that pools a section's sources still passes a quote credited to the wrong post or paper. Run a per-item cited-source check, give an independent verifier the full texts, correct whole items and mark them as the editor's, set one rule per claim and apply it to every work, and rerun keyword scans with verbs and non-Latin text."
     }
   ]
 }

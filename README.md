@@ -381,6 +381,8 @@ environments and older Codex versions.
 | [`claude-desktop-code-session-peers` plugin](./plugins/claude-desktop-code-session-peers/) | plugin | Claude, Codex | Single-skill plugin: claude-desktop-code-session-peers |
 | [container-rebuild-dependency-drift](./skills/container-rebuild-dependency-drift/SKILL.md) | skill | Claude, Codex | Ship the container image you tested, not a rebuild: unpinned deps re-resolve on rebuild (removed submodules, undeclared transitive deps like six, torch weights_only rejecting legacy checkpoints); pin or deploy by tag, and check that the deployed container was actually recreated. |
 | [`container-rebuild-dependency-drift` plugin](./plugins/container-rebuild-dependency-drift/) | plugin | Claude, Codex | Single-skill plugin: container-rebuild-dependency-drift |
+| [agent-evidence-review-item-check](./skills/agent-evidence-review-item-check/SKILL.md) | skill | Claude, Codex | Check an evidence or literature review that agents drafted from fetched excerpts before publishing it or building a synthesis on it: a verbatim-quote gate that pools a section's sources still passes a quote credited to the wrong post or paper. Run a per-item cited-source check, give an independent verifier the full texts, correct whole items and mark them as the editor's, set one rule per claim and apply it to every work, and rerun keyword scans with verbs and non-Latin text. |
+| [`agent-evidence-review-item-check` plugin](./plugins/agent-evidence-review-item-check/) | plugin | Claude, Codex | Single-skill plugin: agent-evidence-review-item-check |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries
