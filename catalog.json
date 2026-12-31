@@ -1338,6 +1338,17 @@
       "summary": "Audit a Claude Code setup (skills, base prompt, hooks, plugins, MCP servers, leftover processes, idle repositories): measure first, then put each removal to the user as a question. Ships a with/without test of skills, usage counts from transcripts, tokens per request, orphaned-process and description-length checks."
     },
     {
+      "name": "claude-session-resume-from-transcript",
+      "path": "skills/claude-session-resume-from-transcript/SKILL.md",
+      "files": [
+        "scripts/resume_state.py"
+      ],
+      "hosts": [
+        "claude"
+      ],
+      "summary": "Carry on the work of a dead Claude Code session from its transcript, in a new session that got none of its context: where the last compaction summary's knowledge ends, the steps after it, answers given in question dialogs, results the session never read, what survived the restart, and the notes it saved. Ships a script that prints all of these."
+    },
+    {
       "name": "followups",
       "path": "skills/followups/SKILL.md",
       "files": [
@@ -1866,6 +1877,7 @@
         "rare-error-onset-replicaset-attribution",
         "followups",
         "setup-audit",
+        "claude-session-resume-from-transcript",
         "zone-topology-spread-cannot-move-packed-pods",
         "agent-doc-drift-audit",
         "helm-chart-repo-migration-parity",
@@ -3731,6 +3743,17 @@
         "setup-audit"
       ],
       "summary": "Single-skill plugin: setup-audit."
+    },
+    {
+      "name": "claude-session-resume-from-transcript",
+      "claude_manifest": "plugins/claude-session-resume-from-transcript/.claude-plugin/plugin.json",
+      "hosts": [
+        "claude"
+      ],
+      "skills": [
+        "claude-session-resume-from-transcript"
+      ],
+      "summary": "Single-skill plugin: claude-session-resume-from-transcript."
     },
     {
       "name": "followups",
