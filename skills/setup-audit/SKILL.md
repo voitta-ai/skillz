@@ -95,6 +95,11 @@ The test shows that the model knows the answer when asked. It does not show
 that it would think of it unprompted in the middle of long work. Say so in the
 report. A skill of kind `local` that scores low is doing its job.
 
+The test does not show that a skill is true. It checks answers against the
+skill's own text, so a wrong skill can score full marks with itself. Before
+recommending that a skill or PR be kept or merged, check its main claim against
+the vendor's documentation or a live run.
+
 ### Is a tool still needed?
 
 - Zero calls can mean broken rather than unwanted. Find out why a server fails
