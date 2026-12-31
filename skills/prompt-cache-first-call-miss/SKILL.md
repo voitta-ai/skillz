@@ -140,8 +140,9 @@ should move from ~0 to roughly the stable prefix's share of the prompt.
   dicts, sets or live server listings must come out in a stable order.
   Per-asker tool lists split the cache the same way per-user blocks do.
 - **Minimum cacheable length.** Anthropic caches only prefixes over a model's
-  minimum (about 1024 tokens for Sonnet-class models). A short stable part with
-  no tools never caches.
+  minimum, which differs by model; see the table in
+  [Cache limitations](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#cache-limitations).
+  A short stable part with no tools never caches.
 - **TTL.** The default cache lives about 5 minutes. A quiet channel's next turn
   misses regardless; judge the fix on busy periods.
 
