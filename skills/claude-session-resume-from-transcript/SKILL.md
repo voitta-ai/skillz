@@ -177,8 +177,8 @@ test tool's own last line and the status that the command wrote into the log.
   signing identifier for <pid>: No such process`
   (`log show --last 2m --predicate 'subsystem == "com.apple.networkextension"'`).
   That pid no longer existed: macOS looked for the app process that started
-  the server. No log line said "denied". A start of the server from the
-  running app was not yet tested when this was written.
+  the server. No log line said "denied". Stopped and started again from the
+  running app, the server reached the device at its first attempt.
 
 ### 6. Prove the state from the files
 
