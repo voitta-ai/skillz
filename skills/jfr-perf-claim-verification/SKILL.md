@@ -204,8 +204,8 @@ jfr print --events jdk.ThreadCPULoad <pod>.jfr | awk -v cpus=<n> -f scripts/jfr-
     needs two conditions. First, the frame's work must not run in step with the sampler's ticks.
     Second, threads in Java code must be on a CPU: the sampler picks threads by their Java state,
     so a thread that the OS has preempted or that a CPU quota has throttled is still sampled. On
-    saturated cores or under a quota, samples x period can exceed the CPU. A difference of two floors is not a
-    floor.
+    saturated cores or under a quota, samples x period can exceed the CPU. A difference of two
+    floors is not a floor.
   - **Proportional, an estimate:** share x JVM CPU per request. It holds if the frame's code is
     sampled at the pod's average rate. If it spends more of its time unsampled than the average, it
     costs more than this.
