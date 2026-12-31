@@ -147,30 +147,38 @@ that requires a version bump in every PR, the version line always does:
 A set N+1, B set N+2.
 
 When B's branch already contains A's final head (B was stacked on it, or
-merged it in), the conflicts need no hand-merging. First check that main
+merged it in), the conflicts need no hand-merging. First check that HEAD
+is B's head (a PR stacked on B passes the other checks too), that main
 gained nothing but A's squash, and that the squash's tree is A's head:
 
 ```bash
 git fetch origin
+[ "$(git rev-parse HEAD)" = "$(gh pr view <B> --json headRefOid -q .headRefOid)" ] && echo "HEAD is B's head"
 git log --oneline "$(git merge-base HEAD origin/main)"..origin/main   # only A's squash commit
 git diff --quiet <A-head> origin/main && echo "squash tree is A's head"
 git merge-base --is-ancestor <A-head> HEAD && echo "B contains A's head"
 ```
 
-If any of the three fails, stop: main has something B's side lacks, and
+If the first fails, check out B's head and start again. If any of the
+other three fails, stop: main has something B's side lacks, and
 taking B's side would drop it. Merge normally and resolve each hunk.
-Otherwise take B's side in every conflicted file, and let the tree decide
-whether to commit:
+Otherwise take B's side in every conflicted file (where B deleted the
+file, that means staging the deletion), and let the tree decide whether
+to commit:
 
 ```bash
 OLD=$(git rev-parse HEAD)
 git merge --no-ff --no-commit origin/main
 git diff --name-only --diff-filter=U | while read -r f; do
-  git checkout --ours -- "$f" && git add -- "$f"
+  if git cat-file -e ":2:$f" 2>/dev/null; then
+    git checkout --ours -- "$f" && git add -- "$f"
+  else
+    git rm -q -- "$f"
+  fi
 done
 if git diff --cached --quiet "$OLD"; then
   git commit    # say in the message why every conflict went to this side
-  git push      # a plain push: the merge commit goes on top
+  git push origin HEAD:<B-branch>   # not forced: the merge commit goes on top
 else
   git merge --abort    # the result is not B's old tree: resolve by hand
 fi
