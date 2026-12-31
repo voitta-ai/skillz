@@ -712,6 +712,11 @@
       "description": "Audit a Claude Code setup and ask what to remove: with/without skill tests, usage counts from transcripts, tokens per request, orphaned processes, description length."
     },
     {
+      "name": "claude-session-resume-from-transcript",
+      "source": "./plugins/claude-session-resume-from-transcript/",
+      "description": "Carry on a dead Claude Code session's work from its transcript: where the last summary ends, the steps after it, dialog answers, unread results, saved notes."
+    },
+    {
       "name": "followups",
       "source": "./plugins/followups/",
       "description": "Keep dated follow-ups on this machine (\"when the silence ends, confirm the alert recovered\"). A launchd timer runs scripts/followups every 15 minutes with no model, and posts each item into one live Claude Code session's inbox when it is due. Ships the item format, claiming the receiving session, read-only handling of due items, an optional SessionStart hook, a self-check, and the move off the CronCreate loop of version 1."

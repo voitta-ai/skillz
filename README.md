@@ -321,6 +321,8 @@ environments and older Codex versions.
 | [`rare-error-onset-replicaset-attribution` plugin](./plugins/rare-error-onset-replicaset-attribution/) | plugin | Claude, Codex | Single-skill plugin: rare-error-onset-replicaset-attribution |
 | [setup-audit](./skills/setup-audit/SKILL.md) | skill | Claude | Measure a Claude Code setup, then ask what to remove: with/without skill tests, usage from transcripts, tokens per request, orphaned processes |
 | [`setup-audit` plugin](./plugins/setup-audit/) | plugin | Claude | Single-skill plugin: setup-audit |
+| [claude-session-resume-from-transcript](./skills/claude-session-resume-from-transcript/SKILL.md) | skill | Claude | Carry on a dead Claude Code session's work from its transcript: where the last summary ends, the steps after it, dialog answers, unread results, saved notes |
+| [`claude-session-resume-from-transcript` plugin](./plugins/claude-session-resume-from-transcript/) | plugin | Claude | Single-skill plugin: claude-session-resume-from-transcript |
 | [followups](./skills/followups/SKILL.md) | skill | Claude | Dated follow-ups on this machine: a launchd timer with no model posts each item into a live session's inbox when it is due; receiving-session claim, repeat and expiry, SessionStart hook, move off the version 1 CronCreate loop |
 | [`followups` plugin](./plugins/followups/) | plugin | Claude | Single-skill plugin: followups |
 | [zone-topology-spread-cannot-move-packed-pods](./skills/zone-topology-spread-cannot-move-packed-pods/SKILL.md) | skill | Claude, Codex | A ScheduleAnyway zone spread cannot move pods that already fit - the scheduler only scores feasible nodes, so nothing is Pending and the autoscaler is never asked; plus what DoNotSchedule + minDomains costs in an AZ outage. |

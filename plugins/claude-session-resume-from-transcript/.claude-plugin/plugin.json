@@ -1,0 +1,12 @@
+{
+  "name": "claude-session-resume-from-transcript",
+  "description": "Carry on a dead Claude Code session's work from its transcript: where the last summary ends, the steps after it, dialog answers, unread results, saved notes.",
+  "version": "1.0.0",
+  "author": {
+    "name": "voitta-ai"
+  },
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}
