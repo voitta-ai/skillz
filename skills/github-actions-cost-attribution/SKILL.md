@@ -126,8 +126,12 @@ run it from a scratch directory, it writes JSON caches to the cwd).
 
 Only a billing admin can lift the refusal. Until then, a self-hosted runner
 keeps a private repo working: its jobs do not use GitHub-hosted minutes. Change
-`runs-on` for the jobs that matter and leave the rest. Do not attach one to a
-public repo: a pull request from a fork could run code on that machine.
+`runs-on` for the jobs that matter and leave the rest. Move only jobs that run
+reviewed code from protected branches, never jobs triggered by pull requests
+from forks, in a public or a private repo: that code would run on your machine.
+Prefer an ephemeral runner that is used for one job and then discarded, limited
+to the approved workflows through a runner group. Never attach a runner to a
+public repo.
 
 ## Verification
 
