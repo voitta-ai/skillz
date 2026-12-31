@@ -149,8 +149,10 @@ jfr print --events jdk.ExecutionSample --stack-depth 64 <pod>.jfr \
   per request of the whole old path. Against the old path's inner `toByteArray` alone, it took
   3.00 times. The claim's 2.05 times sat between the two, and the claim did not say which frames
   it counted.
-- **To check "P% of X is Y called from Z", use a chain.** `X+Y-Z` counts samples whose stack holds
-  X and Y but not Z.
+- **To check "P% of X is Y called from Z", use a chain.** `X+Y+Z` counts samples whose stack holds
+  X, Y and Z, and `X+Y-Z` those that hold X and Y but not Z. A chain tests which frames a stack
+  holds, not their order: a stack in which Y calls Z also matches `X+Y+Z`. If Z can also sit below
+  Y, read some matching stacks to check the order.
 - **To rank leaf frames, use the `self` lines.**
 - **Check zeros.** An entry marked `[never sampled: <frame>]` is a true zero or a mistyped name.
   Check the name before reporting zero.
@@ -197,7 +199,13 @@ jfr print --events jdk.ThreadCPULoad <pod>.jfr | awk -v cpus=<n> -f scripts/jfr-
   pods see the same mix.
 - **Compute two figures.** For the frames of step 4, with share = frame samples / all samples:
   - **Fully sampled, a floor:** frame samples x period / requests. Time the samples missed in the
-    frame's own code (dropped stack walks, time outside Java code) can only add to it.
+    frame's own code (dropped stack walks, time outside Java code) can only add to it. It is a
+    floor only in expectation, give or take the counting noise (about 1/sqrt(samples)). It also
+    needs two conditions. First, the frame's work must not run in step with the sampler's ticks.
+    Second, threads in Java code must be on a CPU: the sampler picks threads by their Java state,
+    so a thread that the OS has preempted or that a CPU quota has throttled is still sampled. On
+    saturated cores or under a quota, samples x period can exceed the CPU. A difference of two floors is not a
+    floor.
   - **Proportional, an estimate:** share x JVM CPU per request. It holds if the frame's code is
     sampled at the pod's average rate. If it spends more of its time unsampled than the average, it
     costs more than this.
@@ -258,14 +266,17 @@ path. Each figure below names which one it uses.
 - **The ratio held, the CPU did not.** The cap did not bind and the two pods sampled on one scale,
   so the per-request ratio held. But samples saw only about 22% of Java-thread CPU. For the whole
   JSON path against the whole protobuf path:
-  - The floor was +0.83% of the control's JVM CPU per request, fully sampled: 1,445 against 840
-    samples per million requests, at 10 ms each.
+  - Fully sampled, the gap was +0.83% of the control's JVM CPU per request: 1,445 against 840
+    samples per million requests, at 10 ms each. Each figure is a floor. Their difference is one
+    only if both paths are sampled at the same rate. The pods' matching scale supports that but
+    does not prove it.
   - The estimate was +3.8% if coverage was uniform: 7.86% x 0.868 ms against 5.50% x 0.732 ms.
   - JNI compression comes on top and was not measured.
   - The only ceiling came from outside JFR. An A/B of container CPU per request, which includes the
     compression, showed no change beyond its 4-5% hourly noise.
 - **The claimed saving.** It applies to the builder alone. The builder's fully sampled time was
-  1.62% of the canary's JVM CPU, so removing 63-66% of it saves at least 1.0%. About 5% (7.64% x
+  1.62% of the canary's JVM CPU, so removing 63-66% of it saves at least 1.0%, as a floor in
+  expectation: the pod used 1.21 of 16 cores, with no CPU limit. About 5% (7.64% x
   0.63-0.66) holds only if coverage was uniform.
 - **A false JIT spike.** The canary's JIT threads looked like seven cores. That was only their
   first `ThreadCPULoad` event.
