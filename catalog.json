@@ -1668,6 +1668,20 @@
         "codex"
       ],
       "summary": "An agent-drafted evidence review can pass a verbatim-quote check and still attach a quote to the wrong claim, actor, run or table, because the gate pools a section's sources and the drafting agent saw only fetch-tool excerpts. Covers the per-item cited-source check script with its attribution mode for synthesis text, an independent item-level verifier given the full texts, whole-item corrections marked as the editor's, one rule per claim applied to every work, and keyword scans that include verbs and non-Latin text."
+    },
+    {
+      "name": "jfr-perf-claim-verification",
+      "path": "skills/jfr-perf-claim-verification/SKILL.md",
+      "files": [
+        "scripts/jfr-frames.awk",
+        "scripts/jfr-cpuload.awk",
+        "scripts/jfr-thread-cpu.awk"
+      ],
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "A JFR sample count is not CPU, so a claim that a code path is N% of CPU samples, or K times the baseline per request, can be right about samples and still overstate the CPU: in the verified run the execution sampler saw about 22% of Java-thread CPU on both pods. Covers recording a canary pod and a control pod at the same time with the secret-bearing events (environment variables, system properties, security properties, JVM arguments, process command lines) switched off, copying out only the CPU events with jfr scrub, counting inclusive samples per frame at --stack-depth 64 on like-for-like whole paths, checking the per-tick cap of 5 Java threads and the samples per JVM CPU-second across the pods, measuring how much Java-thread CPU the samples see, and reporting the per-request cost as a floor and an estimate, never a ceiling. Ships three awk helpers, jfr-frames, jfr-cpuload and jfr-thread-cpu. Verified 2026-12-11 on JDK 21.0.6."
     }
   ],
   "collections": [
@@ -1873,7 +1887,8 @@
         "youtube-subtitles-as-text",
         "claude-desktop-code-session-peers",
         "container-rebuild-dependency-drift",
-        "agent-evidence-review-item-check"
+        "agent-evidence-review-item-check",
+        "jfr-perf-claim-verification"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -4127,6 +4142,18 @@
       ],
       "skills": [
         "agent-evidence-review-item-check"
+      ]
+    },
+    {
+      "name": "jfr-perf-claim-verification",
+      "claude_manifest": "plugins/jfr-perf-claim-verification/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/jfr-perf-claim-verification/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "jfr-perf-claim-verification"
       ]
     }
   ],

@@ -860,6 +860,11 @@
       "name": "agent-evidence-review-item-check",
       "source": "./plugins/agent-evidence-review-item-check/",
       "description": "Check an evidence or literature review that agents drafted from fetched excerpts before publishing it or building a synthesis on it: a verbatim-quote gate that pools a section's sources still passes a quote credited to the wrong post or paper. Run a per-item cited-source check, give an independent verifier the full texts, correct whole items and mark them as the editor's, set one rule per claim and apply it to every work, and rerun keyword scans with verbs and non-Latin text."
+    },
+    {
+      "name": "jfr-perf-claim-verification",
+      "source": "./plugins/jfr-perf-claim-verification/",
+      "description": "Check a JDK Flight Recorder (JFR) claim about a code path's CPU cost on a canary pod and a control pod before it is quoted as CPU: record both pods at the same time with the secret-bearing events off, copy out only the CPU events, count inclusive samples per frame, check that both pods sampled on one scale, measure how much Java-thread CPU the samples see, and report the per-request cost as a floor and an estimate, since JFR gives no ceiling."
     }
   ]
 }

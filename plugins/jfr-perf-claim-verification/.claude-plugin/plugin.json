@@ -1,0 +1,12 @@
+{
+  "name": "jfr-perf-claim-verification",
+  "version": "1.0.0",
+  "description": "Check a JDK Flight Recorder (JFR) claim about a code path's CPU cost on a canary pod and a control pod before it is quoted as CPU: record both pods at the same time with the secret-bearing events off, copy out only the CPU events, count inclusive samples per frame, check that both pods sampled on one scale, measure how much Java-thread CPU the samples see, and report the per-request cost as a floor and an estimate, since JFR gives no ceiling.",
+  "author": {
+    "name": "voitta-ai"
+  },
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}
