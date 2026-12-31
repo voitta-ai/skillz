@@ -166,6 +166,19 @@ test tool's own last line and the status that the command wrote into the log.
   list of skills and MCP servers can differ, and a local service may not be
   back. Measure again before you compare a number with one from before the
   restart.
+- **A survivor can be broken.** Test what a surviving process does, not only
+  that it runs. Seen on macOS: a server started from a terminal session kept
+  its port after the terminal app restarted, and each of its connections to a
+  device on the local network failed (`ConnectError('All connection attempts
+  failed')`). Its connections to the internet were not affected. The same
+  request from a shell in the restarted app worked. At each of the server's
+  attempts, and at none from the new shell, the system log had
+  `LocalNetwork: found bundle id <the terminal app>` and `Failed to get the
+  signing identifier for <pid>: No such process`
+  (`log show --last 2m --predicate 'subsystem == "com.apple.networkextension"'`).
+  That pid no longer existed: macOS looked for the app process that started
+  the server. No log line said "denied". A start of the server from the
+  running app was not yet tested when this was written.
 
 ### 6. Prove the state from the files
 
