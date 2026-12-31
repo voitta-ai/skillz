@@ -1,0 +1,12 @@
+{
+  "name": "claude-code-mod-live-testing",
+  "description": "Test a Claude Code mod in real sessions against a fake version of its service: a small fake HTTP service and a mod that redirects the service's URLs to it.",
+  "version": "1.0.0",
+  "author": {
+    "name": "voitta-ai"
+  },
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}
