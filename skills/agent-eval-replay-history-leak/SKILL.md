@@ -268,8 +268,12 @@ the seed contributed nothing.
    ranges widened to cover the agent's values. Label it not pre-registered,
    leave the registered verdict as it was, and report both. Here it reached
    22 % against the registered 20 % and the agent's 43 %. Its best design
-   kept the count at 2 and used only part of the extra height, so the box
-   explained about 2 of the 23 points.
+   kept the count at 2 and used only part of the extra height. That shows the
+   wider box was worth at least 2 of the 23 points, not that it was worth only
+   2: one finite search can miss better designs in the old structure. Before
+   putting the rest of the gap on the structure, show that the search was
+   adequate (its best holds with more budget or restarts) or bound the old
+   structure's best score another way, as in rule 3.
 3. **Find the quantity that caps the score, and compare it across arms.** The
    score was the smaller of two margins on forces that scale together, so a
    ratio R between the two forces fixes the best margin any force level can
@@ -294,7 +298,8 @@ the seed contributed nothing.
 - The original script accepts the clean control, every fixture violates only
   its planted defect, and no aggregated cell has a failed control.
 - No agent value lies outside the baseline's box, or a widened control ran
-  and is reported next to the registered result.
+  and is reported next to the registered result, and any part of the gap
+  credited to the structure rests on more than that one widened search.
 
 ## Notes
 
