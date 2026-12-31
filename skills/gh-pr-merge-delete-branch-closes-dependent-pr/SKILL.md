@@ -1,31 +1,31 @@
 ---
 name: gh-pr-merge-delete-branch-closes-dependent-pr
 description: |
-  Fix the surprising auto-close of stacked / dependent PRs when their
-  base branch gets deleted on GitHub. Use when: (1) you ran
-  `gh pr merge --delete-branch` (or any branch-deleting merge action) on
-  PR A, and PR B which was based on PR A is now CLOSED with no warning —
-  not retargeted to the repo's default branch as you might expect,
-  (2) a stacked-PR workflow where each PR in the chain has its base set
-  to the previous PR's head, and you'd like to land them in sequence
-  without losing the dependent PRs' review history, (3) you want to
-  reopen a PR closed by the base-branch-delete cascade, (4) `gh pr merge`
-  or `gh pr edit --base` is refused with "part of a stack" because the
-  chain was linked as a native GitHub stack. Root cause:
-  GitHub auto-closes (does not retarget) dependent PRs when their base
-  ref is deleted from outside (`--delete-branch`, `git push --delete`);
-  the repository's "Automatically delete head branches" setting and a
-  native stack merge retarget instead. `gh pr reopen` then fails with
-  "GraphQL: Could not open the pull request" because the base ref no
-  longer exists. Fix: recreate the deleted ref via
+  Fix the auto-close of stacked / dependent PRs when their base branch
+  is deleted on GitHub. Use when: (1) you ran `gh pr merge --delete-branch`
+  (or any branch-deleting merge) on PR A, and PR B, based on A, is now
+  CLOSED with no warning instead of retargeted to the default branch,
+  (2) a stacked-PR chain, each PR based on the previous PR's head, must
+  land in sequence without losing the dependent PRs' review history,
+  (3) you want to reopen a PR closed by the base-branch-delete cascade,
+  (4) `gh pr merge` or `gh pr edit --base` is refused with "part of a
+  stack" because the chain was linked as a native GitHub stack,
+  (5) after the parent's squash merge the retargeted dependent PR is
+  CONFLICTING / DIRTY although its branch already contains the parent's
+  head: check that main's squash tree equals that head, then resolve
+  every conflict to the dependent branch's side. Root cause of the close:
+  GitHub closes (does not retarget) dependent PRs when their base ref is
+  deleted from outside (`--delete-branch`, `git push --delete`); the
+  repo's "Automatically delete head branches" setting and a native stack
+  merge retarget instead. `gh pr reopen` then fails with "GraphQL: Could
+  not open the pull request" because the base ref is gone. Fix: recreate
+  the ref via
   `gh api repos/OWNER/REPO/git/refs -f ref='refs/heads/<deleted>' -f sha='<some-sha>'`,
-  reopen the PR, retarget its base to your real target (usually main),
-  optionally delete the recreated ref again. Hit twice in one session
-  on a 3-PR stack (#82 → #71 → #84) because the gh-merge of each PR's
-  predecessor cascaded the close to the next.
+  reopen the PR, retarget its base (usually main), then optionally
+  delete the recreated ref again.
 author: Claude Code
-version: 1.4.0
-date: 2026-12-07
+version: 1.5.0
+date: 2026-12-22
 ---
 
 # `gh pr merge --delete-branch` closes (not retargets) dependent PRs
@@ -117,14 +117,85 @@ After step 4:
 
 - `state` is `OPEN`.
 - `baseRefName` is `main` (or whichever real base you set).
-- `mergeStateStatus` is `CLEAN` / `MERGEABLE` if the commits don't
-  conflict against the new base. (The upstream PR's commits are now
-  duplicated in main via the squash. The merge stays clean, but the PR
-  keeps listing those commits and their files until you rebase the
-  branch onto the new base: 2 commits and 2 files, for a one-commit PR
-  on a one-commit parent, in the 2026-12-07 re-run.)
+- `mergeStateStatus` is `CLEAN` / `MERGEABLE` only if the dependent PR
+  changed no lines that the upstream PR also changed. The upstream PR's
+  commits are now in main as one squash commit, which is not an ancestor
+  of the dependent branch, so the PR keeps listing those commits and
+  their files until you rebase it (2 commits and 2 files, for a
+  one-commit PR on a one-commit parent, in the 2026-12-07 re-run). Where
+  both PRs edited the same lines, the PR is `CONFLICTING` / `DIRTY`
+  instead: see the next section. A version bump in every PR makes that
+  certain.
 - The PR's review history, comments, and approvals are unchanged from
   before the close.
+
+## The dependent PR is CONFLICTING after the parent's squash merge
+
+However PR B got `main` as its base (the recovery above, retarget-first,
+or the repository setting), GitHub can show it `mergeable: CONFLICTING`,
+`mergeStateStatus: DIRTY`, although B's branch already contains A's
+commits. Main holds A only as one squash commit, which is not an
+ancestor of B's branch. The merge base of B and main is therefore the
+old main, and each file both PRs touched is merged as "old main to A's
+version" against "old main to A's version plus B's edits". Every hunk
+where B edited lines that A had also edited conflicts. In a repository
+that requires a version bump in every PR, the version line always does:
+A set N+1, B set N+2.
+
+When B's branch already contains A's final head (B was stacked on it, or
+merged it in), the conflicts need no hand-merging. First check that HEAD
+is B's head (a PR stacked on B passes the other checks too), that main
+gained nothing but A's squash, and that the squash's tree is A's head:
+
+```bash
+git fetch origin
+[ "$(git rev-parse HEAD)" = "$(gh pr view <B> --json headRefOid -q .headRefOid)" ] && echo "HEAD is B's head"
+git log --oneline "$(git merge-base HEAD origin/main)"..origin/main   # only A's squash commit
+git diff --quiet <A-head> origin/main && echo "squash tree is A's head"
+git merge-base --is-ancestor <A-head> HEAD && echo "B contains A's head"
+```
+
+If the first fails, check out B's head and start again. If any of the
+other three fails, stop: main has something B's side lacks, and
+taking B's side would drop it. Merge normally and resolve each hunk.
+Otherwise take B's side in every conflicted file (where B deleted the
+file, that means staging the deletion), and let the tree decide whether
+to commit:
+
+```bash
+OLD=$(git rev-parse HEAD)
+git merge --no-ff --no-commit origin/main
+git diff --name-only --diff-filter=U | while read -r f; do
+  if git cat-file -e ":2:$f" 2>/dev/null; then
+    git checkout --ours -- "$f" && git add -- "$f"
+  else
+    git rm -q -- "$f"
+  fi
+done
+if git diff --cached --quiet "$OLD"; then
+  git commit    # say in the message why every conflict went to this side
+  git push origin HEAD:<B-branch>   # not forced: the merge commit goes on top
+else
+  git merge --abort    # the result is not B's old tree: resolve by hand
+fi
+```
+
+The merge commit's tree is B's old tree. B keeps its own version, which
+is still above main's, and its diff against main is the same, byte for
+byte, as its old diff against A. Whoever merges B can check that
+independently:
+
+```bash
+[ "$(git diff <A-head> <B-old-head> | shasum)" = "$(git diff origin/main <B-new-head> | shasum)" ] && echo "same diff"
+```
+
+Seen 2026-12-22 on a two-PR stack in a repository that requires a
+version bump in every PR. After A's squash merge and B's retarget, B
+showed `CONFLICTING`, and a local merge conflicted in four files: the
+version manifest, a catalog that records per-item versions, and two
+files both PRs had edited. The three checks held, the merge kept B's
+tree, the diff hashes matched, and B's CI checks, including its version
+check, passed before it merged.
 
 ## Alternative recovery: rebase and reopen as a new PR
 
