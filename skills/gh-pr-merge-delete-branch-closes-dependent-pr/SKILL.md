@@ -1,32 +1,28 @@
 ---
 name: gh-pr-merge-delete-branch-closes-dependent-pr
 description: |
-  Fix the surprising auto-close of stacked / dependent PRs when their
-  base branch gets deleted on GitHub. Use when: (1) you ran
-  `gh pr merge --delete-branch` (or any branch-deleting merge action) on
-  PR A, and PR B which was based on PR A is now CLOSED with no warning —
-  not retargeted to the repo's default branch as you might expect,
-  (2) a stacked-PR workflow where each PR in the chain has its base set
-  to the previous PR's head, and you'd like to land them in sequence
-  without losing the dependent PRs' review history, (3) you want to
-  reopen a PR closed by the base-branch-delete cascade, (4) `gh pr merge`
-  or `gh pr edit --base` is refused with "part of a stack" because the
-  chain was linked as a native GitHub stack, (5) after the parent's
-  squash merge the retargeted dependent PR is CONFLICTING / DIRTY
-  although its branch already contains the parent's head: check that
-  main's squash tree equals that head, then resolve every conflict to
-  the dependent branch's side. Root cause of the close:
-  GitHub auto-closes (does not retarget) dependent PRs when their base
-  ref is deleted from outside (`--delete-branch`, `git push --delete`);
-  the repository's "Automatically delete head branches" setting and a
-  native stack merge retarget instead. `gh pr reopen` then fails with
-  "GraphQL: Could not open the pull request" because the base ref no
-  longer exists. Fix: recreate the deleted ref via
+  Fix the auto-close of stacked / dependent PRs when their base branch
+  is deleted on GitHub. Use when: (1) you ran `gh pr merge --delete-branch`
+  (or any branch-deleting merge) on PR A, and PR B, based on A, is now
+  CLOSED with no warning instead of retargeted to the default branch,
+  (2) a stacked-PR chain, each PR based on the previous PR's head, must
+  land in sequence without losing the dependent PRs' review history,
+  (3) you want to reopen a PR closed by the base-branch-delete cascade,
+  (4) `gh pr merge` or `gh pr edit --base` is refused with "part of a
+  stack" because the chain was linked as a native GitHub stack,
+  (5) after the parent's squash merge the retargeted dependent PR is
+  CONFLICTING / DIRTY although its branch already contains the parent's
+  head: check that main's squash tree equals that head, then resolve
+  every conflict to the dependent branch's side. Root cause of the close:
+  GitHub closes (does not retarget) dependent PRs when their base ref is
+  deleted from outside (`--delete-branch`, `git push --delete`); the
+  repo's "Automatically delete head branches" setting and a native stack
+  merge retarget instead. `gh pr reopen` then fails with "GraphQL: Could
+  not open the pull request" because the base ref is gone. Fix: recreate
+  the ref via
   `gh api repos/OWNER/REPO/git/refs -f ref='refs/heads/<deleted>' -f sha='<some-sha>'`,
-  reopen the PR, retarget its base to your real target (usually main),
-  optionally delete the recreated ref again. Hit twice in one session
-  on a 3-PR stack (#82 → #71 → #84) because the gh-merge of each PR's
-  predecessor cascaded the close to the next.
+  reopen the PR, retarget its base (usually main), then optionally
+  delete the recreated ref again.
 author: Claude Code
 version: 1.5.0
 date: 2026-12-22
