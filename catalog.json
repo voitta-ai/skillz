@@ -1102,15 +1102,6 @@
       "summary": "Adopt a hand-installed macOS app into a Homebrew cask: --adopt runs sudo chgrp over the bundle, which macOS App Management (TCC) blocks for any terminal that lacks the grant, so it fails with 'Operation not permitted' after sudo already accepted the password and root does not help. Covers granting App Management and relaunching the terminal, why sudo brew is refused, the drag-to-Trash alternative that preserves user data, detaching the leftover DMG behind 'hdiutil: attach failed - Resource busy', and why piping brew through tail hides the error."
     },
     {
-      "name": "test-a-commit-blocking-hook",
-      "path": "skills/test-a-commit-blocking-hook/SKILL.md",
-      "hosts": [
-        "claude",
-        "codex"
-      ],
-      "summary": "Verify a pre-commit hook that is meant to refuse commits, without destroying the hook while testing it; the staged-vs-committed diff trap, safe test sequencing, and reflog recovery."
-    },
-    {
       "name": "terraform-depends-on-defers-data-source-forced-replacement",
       "path": "skills/terraform-depends-on-defers-data-source-forced-replacement/SKILL.md",
       "hosts": [
@@ -1127,15 +1118,6 @@
         "codex"
       ],
       "summary": "Decide whether a third-party API is actually available to a NEW integration, when the vendor's documentation answers a different question than the one you asked. Use when: (1) a doc says an API is \"supported until <date>\" or \"deprecated in <year>\" and you are about to design around that date, (2) an official API exists on paper but every code sample in the wild comes from an unofficial wrapper and you cannot find the signup page, (3) you are choosing a cloud bridge for consumer hardware - a BLE scale, a watch, a sleep tracker - and need to know which vendor you can register with TODAY, (4) a migration guide names a successor API and you infer the predecessor is still open to newcomers, (5) an integration is blocked and nobody can say whether the blocker is credentials, app type, or partner status. The trap: runtime lifecycle and registration gate are separate fields, and a page that answers \"when does this stop working\" is silent on \"can I start using it\". Concrete instance: Google Fit's REST and Android APIs run until the end of 2026 but closed to new developer signups on 2024-05-01, so for any project started after that date the answer is no, whatever the deprecation date says."
-    },
-    {
-      "name": "ec2-user-data-died-health-ok",
-      "path": "skills/ec2-user-data-died-health-ok/SKILL.md",
-      "hosts": [
-        "claude",
-        "codex"
-      ],
-      "summary": "Diagnose an EC2 instance that boots clean and serves nothing, where every AWS-visible health field reads ok because the instance really is healthy and it is cloud-init that died. Use when: (1) an instance is `running` with `SystemStatus: ok` and `InstanceStatus: ok`, SSH answers, but the ports your user_data was supposed to open are closed, (2) software the bootstrap installs is simply absent and nothing in the console suggests why, (3) you are running any `dnf`/`apt` operation inside user_data on a 512 MB instance (`t4g.nano`, `t3.nano`, `t2.nano`), (4) a bootstrap under `set -e` stopped partway and you cannot tell where, (5) you edited user_data in Terraform and the plan says \"will be updated in-place, 0 to destroy\" - that plan is a no-op. Two traps: instance status answers \"is the VM alive\", never \"did cloud-init finish\", so a green check is not evidence the bootstrap ran; and `user_data` is read only on first boot, so changing it in place changes an API field while the running machine stays exactly as broken."
     },
     {
       "name": "alert-paging-chain-verification",
@@ -1310,15 +1292,6 @@
         "codex"
       ],
       "summary": "Test a live speech-to-text agent end to end on macOS without a human: inject scripted audio with BlackHole plus say -a, gate on readiness, and warm the model before capture so the first utterance is not garbled. The non-obvious part is phantom filtering: Whisper large-v3-turbo reports no_speech_prob 0.0 on both noise and silence, so that field cannot gate anything, and the working filter is a whole-utterance match against known phantom phrases plus compression_ratio above 2.4 - raw runs on noise and silence transcribed as \"You\" and \"Thank you.\", filtered runs as empty. Also covers vocabulary via initial_prompt for proper nouns a model mishears, and the ways the real microphone path differs from loopback."
-    },
-    {
-      "name": "playwright-closed-shadow-root-widget",
-      "path": "skills/playwright-closed-shadow-root-widget/SKILL.md",
-      "hosts": [
-        "claude",
-        "codex"
-      ],
-      "summary": "Drive an injected widget whose UI is in a CLOSED shadow root from Playwright: patch Element.prototype.attachShadow to force mode open before the widget boots (addInitScript, or ahead of a bookmarklet injection), reach the UI via host.shadowRoot, and type into React inputs with the native value setter plus an input event."
     },
     {
       "name": "codex-subscription-as-llm-provider",
@@ -1854,10 +1827,8 @@
         "joined-audio-transcript-drift",
         "vendor-console-form-silent-noop",
         "homebrew-cask-adopt-app-management",
-        "test-a-commit-blocking-hook",
         "terraform-depends-on-defers-data-source-forced-replacement",
         "vendor-api-registration-gate",
-        "ec2-user-data-died-health-ok",
         "alert-paging-chain-verification",
         "cmux-knowledge-index",
         "grafana-alert-rule-arming-preflight",
@@ -1876,7 +1847,6 @@
         "actions-log-secret-scrub",
         "faulthandler-wedged-python-service",
         "macos-loopback-speech-agent-testing",
-        "playwright-closed-shadow-root-widget",
         "codex-subscription-as-llm-provider",
         "sensitive-terms-wordlist-suggest",
         "rare-error-onset-replicaset-attribution",
@@ -3438,19 +3408,6 @@
       "summary": "Single-skill plugin: homebrew-cask-adopt-app-management."
     },
     {
-      "name": "test-a-commit-blocking-hook",
-      "claude_manifest": "plugins/test-a-commit-blocking-hook/.claude-plugin/plugin.json",
-      "codex_manifest": "plugins/test-a-commit-blocking-hook/.codex-plugin/plugin.json",
-      "hosts": [
-        "claude",
-        "codex"
-      ],
-      "skills": [
-        "test-a-commit-blocking-hook"
-      ],
-      "summary": "Single-skill plugin: test-a-commit-blocking-hook."
-    },
-    {
       "name": "terraform-depends-on-defers-data-source-forced-replacement",
       "claude_manifest": "plugins/terraform-depends-on-defers-data-source-forced-replacement/.claude-plugin/plugin.json",
       "codex_manifest": "plugins/terraform-depends-on-defers-data-source-forced-replacement/.codex-plugin/plugin.json",
@@ -3475,19 +3432,6 @@
         "vendor-api-registration-gate"
       ],
       "summary": "Single-skill plugin: vendor-api-registration-gate."
-    },
-    {
-      "name": "ec2-user-data-died-health-ok",
-      "claude_manifest": "plugins/ec2-user-data-died-health-ok/.claude-plugin/plugin.json",
-      "codex_manifest": "plugins/ec2-user-data-died-health-ok/.codex-plugin/plugin.json",
-      "hosts": [
-        "claude",
-        "codex"
-      ],
-      "skills": [
-        "ec2-user-data-died-health-ok"
-      ],
-      "summary": "Single-skill plugin: ec2-user-data-died-health-ok."
     },
     {
       "name": "alert-paging-chain-verification",
@@ -3722,19 +3666,6 @@
         "macos-loopback-speech-agent-testing"
       ],
       "summary": "Single-skill plugin: macos-loopback-speech-agent-testing."
-    },
-    {
-      "name": "playwright-closed-shadow-root-widget",
-      "claude_manifest": "plugins/playwright-closed-shadow-root-widget/.claude-plugin/plugin.json",
-      "codex_manifest": "plugins/playwright-closed-shadow-root-widget/.codex-plugin/plugin.json",
-      "hosts": [
-        "claude",
-        "codex"
-      ],
-      "skills": [
-        "playwright-closed-shadow-root-widget"
-      ],
-      "summary": "Single-skill plugin: playwright-closed-shadow-root-widget."
     },
     {
       "name": "codex-subscription-as-llm-provider",
