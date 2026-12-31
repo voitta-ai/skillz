@@ -1,0 +1,12 @@
+{
+  "name": "setup-audit",
+  "description": "Audit a Claude Code setup and ask what to remove: with/without skill tests, usage counts from transcripts, tokens per request, orphaned processes, description length.",
+  "version": "1.0.0",
+  "author": {
+    "name": "voitta-ai"
+  },
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}
