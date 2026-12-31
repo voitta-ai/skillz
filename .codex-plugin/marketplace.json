@@ -860,6 +860,11 @@
       "name": "agent-evidence-review-item-check",
       "source": "./plugins/agent-evidence-review-item-check/",
       "description": "Check an evidence or literature review that agents drafted from fetched excerpts before publishing it or building a synthesis on it: a verbatim-quote gate that pools a section's sources still passes a quote credited to the wrong post or paper. Run a per-item cited-source check, give an independent verifier the full texts, correct whole items and mark them as the editor's, set one rule per claim and apply it to every work, and rerun keyword scans with verbs and non-Latin text."
+    },
+    {
+      "name": "fresh-install-rehearsal-on-own-machine",
+      "source": "./plugins/fresh-install-rehearsal-on-own-machine/",
+      "description": "Rehearse a documented fresh install on the maintainer's own Mac as if it were another person's, without touching the live install: an empty environment with a scratch HOME and the system PATH, clones without credentials, the stock python3 against a hashed lock file, a stand-in for launchctl, a start-up probe that counts the stops at unset variables, and a tree kept out of temp directories when the project confines writes."
     }
   ]
 }

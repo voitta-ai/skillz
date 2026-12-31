@@ -1668,6 +1668,15 @@
         "codex"
       ],
       "summary": "An agent-drafted evidence review can pass a verbatim-quote check and still attach a quote to the wrong claim, actor, run or table, because the gate pools a section's sources and the drafting agent saw only fetch-tool excerpts. Covers the per-item cited-source check script with its attribution mode for synthesis text, an independent item-level verifier given the full texts, whole-item corrections marked as the editor's, one rule per claim applied to every work, and keyword scans that include verbs and non-Latin text."
+    },
+    {
+      "name": "fresh-install-rehearsal-on-own-machine",
+      "path": "skills/fresh-install-rehearsal-on-own-machine/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Rehearse a documented fresh install on the maintainer's own Mac as if it were another person's, so that the README's commands run for real and nothing reaches the live install. Covers the clean shell (env -i, scratch HOME, system PATH), clones without credentials and the system credential helper that an empty HOME still leaves, the stock python3 against a hashed lock file and pip's misleading error, a launchctl stand-in that answers as a host with no job, a start-up probe that counts one stop per unset variable, and why the tree must stay out of temp directories when the project confines writes."
     }
   ],
   "collections": [
@@ -1873,7 +1882,8 @@
         "youtube-subtitles-as-text",
         "claude-desktop-code-session-peers",
         "container-rebuild-dependency-drift",
-        "agent-evidence-review-item-check"
+        "agent-evidence-review-item-check",
+        "fresh-install-rehearsal-on-own-machine"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -4127,6 +4137,18 @@
       ],
       "skills": [
         "agent-evidence-review-item-check"
+      ]
+    },
+    {
+      "name": "fresh-install-rehearsal-on-own-machine",
+      "claude_manifest": "plugins/fresh-install-rehearsal-on-own-machine/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/fresh-install-rehearsal-on-own-machine/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "fresh-install-rehearsal-on-own-machine"
       ]
     }
   ],
