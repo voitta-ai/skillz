@@ -271,7 +271,13 @@ a path there: an agent's shell does not keep variables between calls.
    The block runs from `Terraform will perform the following actions:` (or
    `Changes to Outputs:`, when only outputs change) to the rule line that ends
    a plan, or to the approval question in the log. It holds every action, every
-   attribute value, every forget line and every output change. `[ -s ]` keeps
+   forget line, every output change and every attribute value terraform shows.
+   It does not show sensitive ones: a changed sensitive attribute or output
+   prints as `(sensitive value)` whatever the value, so a secret that rotated
+   between the review and the prompt still reads as SAME. If the printed block
+   has a `(sensitive value)` line (or a block whose contents "will not be
+   displayed"), SAME covers only the rest: confirm that each such value's source
+   has not changed since the review, or answer `no`. `[ -s ]` keeps
    an empty review (a wrong path, a header worded differently) from reading as
    a match. Do not stop at the `Plan:` line, and do not compare only its count
    and the sorted `# ... will be` lines. A reviewed `"one" -> "two"` against a
