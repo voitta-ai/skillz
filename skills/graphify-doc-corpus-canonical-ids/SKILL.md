@@ -7,7 +7,8 @@ description: |
   fragmenting into per-file ghost duplicates. Use when: (1) graphify detect
   reports fewer files than the folder holds and the missing ones are .csv
   (graphifyy 0.8.x skips them silently), (2) the Gemini backend returns ~0.5
-  nodes per file with filename-stub labels on markdown and you fall back to
+  nodes per file with filename-stub labels on markdown (failed_chunks=0,
+  stub ratio > 0.5) and you fall back to
   Claude subagents, (3) the same service appears in many files, so the
   {parent_dir}_{stem}_{entity} id rule mints one node per file and "who
   calls X" comes back empty, (4) clustering yields dozens of 7-node

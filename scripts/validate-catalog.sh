@@ -73,7 +73,7 @@ for s in skills:
     # skill listing, so triggers after that point are never seen.
     listed = " ".join(
         " ".join(v.split()).lstrip("|>+- ")
-        for v in re.findall(r"(?ms)^(?:description|when_to_use)\s*:(.*?)(?=^[\w-]+\s*:|\Z)", fm))
+        for v in re.findall(r"""(?ms)^["']?(?:description|when_to_use)["']?\s*:(.*?)(?=^["']?[\w-]+["']?\s*:|\Z)""", fm))
     if len(listed) > 1536:
         errors.append(f"skill '{name}' description is {len(listed)} characters; the limit is 1536")
 

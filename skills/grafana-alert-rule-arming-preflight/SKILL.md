@@ -7,7 +7,7 @@ description: |
   create, port, re-home or un-gate Grafana alert rules (terraform
   grafana_rule_group, provisioning API, UI), especially ones ported from
   CloudWatch; (2) a rule fires although the metric is quiet, or shows
-  `B=NaN, C=NaN` or `Value: [no value]`; (3) a sparse counter sits behind
+  `B=NaN, C=NaN`, a rules-API value of `NaN`, or `Value: [no value]`; (3) a sparse counter sits behind
   `reduce last`/`max`/`mean`, or someone asks whether dropNN or replaceNN
   fixes an empty series; (4) CloudWatch math fails in /api/v1/eval
   ("ValidationError: Error in expression") though /api/ds/query accepts it;
