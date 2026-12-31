@@ -10,7 +10,7 @@ description: |
   `target-health.elbv2.k8s.aws/<name>`, (3) `aws elbv2
   describe-target-health` shows every target `unused` / `Target.NotInUse`,
   (4) a PodDisruptionBudget reports `ALLOWED DISRUPTIONS: 0` and node drains
-  or consolidation are blocked by a service with no traffic, (5) you staged
+  or consolidation (Karpenter) are blocked by a service with no traffic, (5) you staged
   a target group ahead of its listener rule and want to know why that wedges
   every rollout, (6) a listener rule was REMOVED while its binding stays,
   (7) requests still return 200 although the Service has no endpoints,

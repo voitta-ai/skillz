@@ -13,7 +13,8 @@ description: |
   subscription/OAuth backend into a waterfall and reuse the upstream's real
   model ids, (6) you need per-request accounting (budgets, billing) in a
   `Router` that mixes a custom provider with HTTP rungs: which deployment
-  answered, which were sent, which error you get back. Root cause:
+  answered, which were sent, which error you get back (once every fallback
+  fails, the FIRST deployment's, not the last). Root cause:
   `completion()` strips your prefix, and branches that match the BARE MODEL
   NAME come before the custom-provider branch, so a reused upstream model id
   never reaches your handler. Covers the two-line registration (map +
