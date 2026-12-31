@@ -14,6 +14,7 @@ Results are appended to DIR/results.jsonl. A rerun skips what is already done,
 so a run stopped by --cap can be continued.
 """
 import argparse
+import hashlib
 import json
 import os
 import random
@@ -52,11 +53,14 @@ Return only JSON: {"A":[bool,...],"B":[bool,...],"Q":[bool,...]} with one entry 
 <answer_B>%s</answer_B>"""
 
 
+CEILING = 1.0  # USD, the --max-budget-usd of each call
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("paths", nargs="+")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--cap", type=float, required=True, help="stop starting calls after this many USD at list price")
+    ap.add_argument("--cap", type=float, required=True, help="never exceed this many USD at list price (each call reserves $1 until its cost is known)")
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("--model", default="opus", help="model that writes and answers (default: opus)")
     ap.add_argument("--grader", default="sonnet")
@@ -69,21 +73,36 @@ def main():
     if os.path.exists(results):
         for line in open(results):
             r = json.loads(line)
-            if "error" not in r:
-                done.add((r["path"], r["round"], r["model"]))
+            if "error" not in r and "sha" in r:
+                done.add((r["path"], r["sha"], r["round"], r["model"], r.get("grader")))
     lock, spent, cwd = threading.Lock(), [0.0], tempfile.mkdtemp()
 
+    def sha(path):
+        # A result counts as done only for the same content: an edited skill or
+        # an advanced PR checkout at the same path is tested again.
+        return hashlib.sha256(open(path, "rb").read()).hexdigest()[:16]
+
     def call(prompt, model, system):
-        if spent[0] >= a.cap:
-            raise RuntimeError("cost cap reached")
-        p = subprocess.run(
-            ["claude", "-p", "--safe-mode", "--tools", "", "--model", model, "--system-prompt", system,
-             "--output-format", "json", "--no-session-persistence", "--max-budget-usd", "1"],
-            input=prompt, cwd=cwd, capture_output=True, text=True, timeout=240)
-        r = json.loads(p.stdout)
-        r = r[-1] if isinstance(r, list) else r
+        # Reserve the call's $1 ceiling before starting it, so parallel workers
+        # cannot all start on the same remaining budget. A call that times out
+        # or returns no cost keeps the whole reservation.
         with lock:
-            spent[0] += r.get("total_cost_usd") or 0
+            if spent[0] + CEILING > a.cap:
+                raise RuntimeError("cost cap reached")
+            spent[0] += CEILING
+        cost = CEILING
+        try:
+            p = subprocess.run(
+                ["claude", "-p", "--safe-mode", "--tools", "", "--model", model, "--system-prompt", system,
+                 "--output-format", "json", "--no-session-persistence", "--max-budget-usd", str(CEILING)],
+                input=prompt, cwd=cwd, capture_output=True, text=True, timeout=240)
+            r = json.loads(p.stdout)
+            r = r[-1] if isinstance(r, list) else r
+            if r.get("total_cost_usd") is not None:
+                cost = r["total_cost_usd"]
+        finally:
+            with lock:
+                spent[0] += cost - CEILING
         if r.get("is_error"):
             raise RuntimeError(str(r.get("result"))[:200])
         return r["result"]
@@ -92,7 +111,8 @@ def main():
         return json.loads(re.search(r"\{.*\}", text, re.S).group(0))
 
     def one(path):
-        rec = {"path": path, "skill": os.path.basename(os.path.dirname(path)), "round": round_name, "model": a.model}
+        rec = {"path": path, "sha": sha(path), "skill": os.path.basename(os.path.dirname(path)),
+               "round": round_name, "model": a.model, "grader": a.grader}
         try:
             body = open(path, errors="replace").read()[:30000]
             q = as_json(call(WRITE % (HINT[a.strict], body), a.model, "You write precise evaluation items."))
@@ -117,7 +137,7 @@ def main():
         return rec
 
     paths = [os.path.abspath(p) for p in a.paths]
-    todo = [p for p in paths if (p, round_name, a.model) not in done]
+    todo = [p for p in paths if (p, sha(p), round_name, a.model, a.grader) not in done]
     with ThreadPoolExecutor(a.workers) as ex:
         rs = list(ex.map(one, todo))
     ok = [r for r in rs if "error" not in r]

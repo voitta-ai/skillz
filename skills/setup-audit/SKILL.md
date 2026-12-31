@@ -31,7 +31,10 @@ look for what is new since the last one.
 ## Guardrails
 
 - Measuring is read-only. Before the user answers, remove, disable, stop,
-  archive or merge nothing.
+  archive or merge nothing. One exception needs a question first: the full
+  setup in `footprint.py` is a real session, so its hooks fire and its MCP
+  servers start. Read the hooks before running it. If one writes or sends
+  anything, ask the user, or run only the other three setups.
 - One decision per question, with the numbers in the question and the
   recommendation first. If a choice covers several items, let the user pick
   among them. An item the user did not pick stays.
