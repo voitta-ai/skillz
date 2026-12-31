@@ -70,7 +70,9 @@ returns needs a fix at its cause, not another cleanup.
 
 ### Is a skill still needed?
 
-1. Run `skill_ab_test.py --out DIR --cap USD PATHS`.
+1. Run `skill_ab_test.py --out DIR --cap USD PATHS`. Take the paths from the
+   catalog, not from one plugin: skills that ship only as their own plugin are
+   easy to miss. Afterwards, compare the tested names with the full list.
 2. Run it with `--strict` on every skill that scored full without itself, then
    once more on the candidates that are left, with a new `--out` folder so that
    it writes new questions. Do not skip this: one full score means little. In
@@ -81,6 +83,13 @@ returns needs a fix at its cause, not another cleanup.
 4. Propose retiring a skill only if it scored full in all three rounds with
    nothing leaked, and it ships no script, no other skill refers to it, it has
    no open PR, and it is not in regular use.
+
+If the user maintains a skill catalog, test its open PRs too. For a new skill,
+use its file at the PR's head; for an update, use only the added lines, saved as
+a `SKILL.md`. Then recommend merge, amend or close for each PR.
+
+Check description lengths as well. Claude Code cuts `description` plus
+`when_to_use` at 1,536 characters, so triggers after that point are never seen.
 
 The test shows that the model knows the answer when asked. It does not show
 that it would think of it unprompted in the middle of long work. Say so in the
