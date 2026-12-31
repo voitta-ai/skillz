@@ -311,9 +311,11 @@ author invented. Replay them on the real series, for your own PR and for one tha
 1. **Take the expression as rendered.** Templates fill in selectors and thresholds, so read it from
    the plan: the `+` lines of the rule group's `data`, joined. Count the expressions. The number must
    equal the rules that the change adds or edits.
-2. **Run `query_range` on each one over one or two weeks, up to now**, with a step of 5 minutes or
-   less. Print the intervals in which it returns a sample. The rule fires when an interval is at
-   least as long as its `for`.
+2. **Run `query_range` on each one over one or two weeks, up to now**, with a step equal to the rule
+   group's evaluation interval. Print, for each output label set, the intervals in which it returns
+   a sample. The ruler tracks `for` per label set, so the rule fires when one label set's interval
+   is at least as long as its `for`. A coarser step can step over a reset; call its result
+   approximate.
 3. **Include a known incident as the positive control.** The rule that should catch it must be true
    in it, and the rule that should stay quiet must not be. "Never true" for every rule proves
    nothing by itself.
@@ -322,9 +324,11 @@ author invented. Replay them on the real series, for your own PR and for one tha
    same probe shows when a separate "counter missing" rule is redundant: an expression with
    `or vector(0)` already fires.
 5. **For `absent()` and `absent_over_time()`, measure the longest real gap per label value**, from
-   the consecutive timestamps of `count(<series>)`. Many client libraries create a labelled counter
-   at its first increment, so a failure counter is absent while nothing fails. A window that was
-   calibrated while failures were common becomes a false alert once they stop.
+   the consecutive timestamps of `count by (<label>) (<series>)`; a plain `count()` merges the label
+   values and hides one that disappears. Count the gap from the last sample to now. Many client
+   libraries create a labelled counter at its first increment, so a failure counter is absent while
+   nothing fails. A window that was calibrated while failures were common becomes a false alert once
+   they stop.
 
    Measured: the PR of a rule with a 26-hour window said that the longest gap in 14 days was 310
    minutes, and its promtool tests passed. Within three days the counter was absent for 42 hours on
