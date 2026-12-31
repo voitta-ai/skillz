@@ -315,7 +315,8 @@ author invented. Replay them on the real series, for your own PR and for one tha
    group's evaluation interval. Print, for each output label set, the intervals in which it returns
    a sample. The ruler tracks `for` per label set, so the rule fires when one label set's interval
    is at least as long as its `for`. A coarser step can step over a reset; call its result
-   approximate.
+   approximate. Prometheus refuses a query of more than 11,000 points per series, about 7.6 days
+   at a 1-minute step, so split a longer range into windows and join the intervals.
 3. **Include a known incident as the positive control.** The rule that should catch it must be true
    in it, and the rule that should stay quiet must not be. "Never true" for every rule proves
    nothing by itself.
