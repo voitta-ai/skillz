@@ -1,0 +1,12 @@
+{
+  "name": "done",
+  "description": "End-of-session checklist for Claude Code: check for unfinished work, continue or save a handoff, run claudeception once, then close the session. Run by /done or an alias such as /bye.",
+  "version": "1.0.0",
+  "author": {
+    "name": "voitta-ai"
+  },
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}

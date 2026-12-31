@@ -1690,6 +1690,17 @@
       "files": [
         "scripts/capture_request.py"
       ]
+    },
+    {
+      "name": "done",
+      "path": "skills/done/SKILL.md",
+      "files": [
+        "scripts/end-session.sh"
+      ],
+      "hosts": [
+        "claude"
+      ],
+      "summary": "End-of-session checklist for Claude Code, run by /done (or an alias such as /bye): checks for unfinished work, offers to continue or save a handoff, runs claudeception once for the whole session, then closes the session."
     }
   ],
   "collections": [
@@ -1896,7 +1907,8 @@
         "agent-evidence-review-item-check",
         "jfr-perf-claim-verification",
         "aws-iam-narrowing-prove-nothing-breaks",
-        "prompt-cache-first-call-miss"
+        "prompt-cache-first-call-miss",
+        "done"
       ],
       "summary": "Bundle: every catalog skill in one plugin, except skills whose own plugin ships hooks - install those plugins directly."
     },
@@ -4160,6 +4172,17 @@
         "prompt-cache-first-call-miss"
       ],
       "summary": "Single-skill plugin: prompt-cache-first-call-miss."
+    },
+    {
+      "name": "done",
+      "claude_manifest": "plugins/done/.claude-plugin/plugin.json",
+      "hosts": [
+        "claude"
+      ],
+      "skills": [
+        "done"
+      ],
+      "summary": "Single-skill plugin: done."
     }
   ],
   "defaults": {

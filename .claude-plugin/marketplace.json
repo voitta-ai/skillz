@@ -880,6 +880,11 @@
       "name": "prompt-cache-first-call-miss",
       "source": "./plugins/prompt-cache-first-call-miss/",
       "description": "Single-skill plugin: prompt-cache-first-call-miss."
+    },
+    {
+      "name": "done",
+      "source": "./plugins/done/",
+      "description": "End-of-session checklist for Claude Code: check for unfinished work, continue or save a handoff, run claudeception once, then close the session. Run by /done or an alias such as /bye."
     }
   ]
 }
