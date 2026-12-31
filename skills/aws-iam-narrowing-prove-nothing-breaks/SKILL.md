@@ -151,9 +151,16 @@ aws iam get-service-last-accessed-details --job-id <job-id>   # repeat until Job
 
 ### 6. A soak in another environment counts only if the path ran
 
-- Start the count when the narrowing took effect. For a managed policy, that
-  is the `CreateDate` of the version that became the default version
-  (`aws iam list-policy-versions --policy-arn <arn>`), not the merge time.
+- Start the count when the narrowing took effect, not the merge time. For a
+  managed policy, that is the later of two times: when the version became the
+  default version, and when the policy was attached to the role. The
+  version's `CreateDate` (`aws iam list-policy-versions --policy-arn <arn>`)
+  is the first time only if the version was created as the default. A version
+  made the default later took effect at its `SetDefaultPolicyVersion` call.
+  Take the times from the CloudTrail events `CreatePolicyVersion` (with
+  `setAsDefault` true), `SetDefaultPolicyVersion` and `AttachRolePolicy`, or
+  `PutRolePolicy` for an inline policy. IAM records these in `us-east-1`. If
+  the time cannot be established, the soak is inconclusive.
 - Require at least one successful call of each narrowed action after that
   time, and zero denials. Zero calls with zero errors proves nothing.
 
