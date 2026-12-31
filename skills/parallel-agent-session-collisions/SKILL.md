@@ -2,32 +2,27 @@
 name: parallel-agent-session-collisions
 description: |
   Avoid duplicating, superseding, or clobbering work done by another agent
-  session (or teammate) operating on the same repos concurrently. Use when:
-  (1) you are about to open a PR and have not checked whether one already exists
-  for the same change, (2) you are about to write a fix for a bug and have not
-  checked whether an open PR already fixes it, (3) you are about to run
-  `terraform apply` / a deploy from a plan you generated more than a few minutes
-  ago, (4) you discover a duplicate PR and are deciding which to close,
-  (5) a resource you are about to create already exists but is absent from
-  terraform state, (6) a plan's change count shrinks between two runs with no
-  action from you, (7) you work in an environment where several coding-agent
-  sessions run against one repo, (8) you are about to start a sizeable piece of
-  work and other agent sessions are live but you have not asked any of them what
-  they are doing, (9) you are about to run `git worktree add` or `git checkout -b`
-  for shared work -- the first act that claims shared state, and the point where
-  two sessions given the same issue pick the same branch name, (10) you find
-  uncommitted changes in a working tree that are not yours, (11) a background
-  pipeline from an earlier run was reported "stopped" by the harness and you
-  are about to relaunch it, (12) you are about to merge a PR you did not open --
-  a merge moves the base under every other open PR, so it is the act that costs
-  live peers the most, and the owner should usually be the one to press it.
-  Covers the three collision shapes -- duplicate work, pre-existing better work,
-  and state changing under you -- the cheap pre-flight check for each, how to
-  reconcile without losing the better version, and what to audit when you have
-  already merged under a peer.
+  session (or teammate) on the same repos. Use when: (1) you are about to
+  open a PR or write a fix and have not checked whether an open PR already
+  does it, (2) you are about to run `terraform apply` or a deploy from a
+  plan more than a few minutes old, (3) you found a duplicate PR and must
+  decide which to close, (4) a resource you are about to create already
+  exists but is absent from terraform state, (5) a plan's change count
+  shrinks between two runs with no action from you, (6) several agent
+  sessions run against one repo and you start sizeable work without asking
+  what they are doing, (7) you are about to run `git worktree add` or `git
+  checkout -b` for shared work, where two sessions given the same issue pick
+  the same branch name, (8) you find uncommitted changes that are not yours,
+  (9) a background pipeline was reported "stopped" and you are about to
+  relaunch it, (10) you are about to merge a PR you did not open: that moves
+  the base under every other open PR, so its owner should usually do it.
+  Covers the three collision shapes (duplicate work, better work that
+  already exists, state changing under you), the cheap check for each, how
+  to reconcile without losing the better version, and what to audit after
+  merging under a peer.
 author: Claude Code
-version: 1.6.1
-date: 2026-10-09
+version: 1.6.2
+date: 2026-12-31
 source: https://github.com/voitta-ai/skillz
 source_file: skills/parallel-agent-session-collisions/SKILL.md
 ---

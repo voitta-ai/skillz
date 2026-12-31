@@ -1,31 +1,28 @@
 ---
 name: targetgroupbinding-unattached-tg-readiness-wedge
 description: |
-  Diagnose and unwedge Kubernetes rollouts stuck because an AWS Load Balancer
-  Controller TargetGroupBinding points at a target group no listener rule
-  forwards to. Use when: (1) `helm upgrade` / a Deployment rollout times out
-  with "context deadline exceeded" while every container in the new pods is
-  healthy, (2) new pods show `Ready=False` with reason
-  `ReadinessGatesNotReady` and a readiness gate named
+  Diagnose and unwedge Kubernetes rollouts stuck because an AWS Load
+  Balancer Controller TargetGroupBinding points at a target group no
+  listener rule forwards to. Use when: (1) `helm upgrade` or a rollout times
+  out with "context deadline exceeded" while every container in the new pods
+  is healthy, (2) new pods show `Ready=False` with reason
+  `ReadinessGatesNotReady` and a gate named
   `target-health.elbv2.k8s.aws/<name>`, (3) `aws elbv2
   describe-target-health` shows every target `unused` / `Target.NotInUse`,
   (4) a PodDisruptionBudget reports `ALLOWED DISRUPTIONS: 0` and node drains
-  or consolidation (e.g. Karpenter) are blocked by a service that serves no
-  traffic, (5) you staged a target group ahead of its listener rule "so it's
-  ready for the cutover" and want to know why that wedges every future
-  rollout. Core facts: the controller injects a target-health readiness gate
-  into every pod a TargetGroupBinding matches; a target group attached to no
-  load balancer listener keeps its targets permanently `Target.NotInUse`, so
-  the gate can never pass. Unwedge with `kubectl delete targetgroupbinding`;
-  durable fix is gating the binding separately from the target group and
-  attaching the listener rule before the binding. Also covers the BACKWARDS
-  direction - a listener rule REMOVED while its binding stays - and the case
-  where the wedge is invisible to traffic: every request still returns 200
-  because a second load balancer registers the same pod IPs directly and health
-  checks them itself, so the Service having no endpoints never shows up.
+  or consolidation are blocked by a service with no traffic, (5) you staged
+  a target group ahead of its listener rule and want to know why that wedges
+  every rollout, (6) a listener rule was REMOVED while its binding stays,
+  (7) requests still return 200 although the Service has no endpoints,
+  because a second load balancer registers the same pod IPs. Core facts: the
+  controller adds a target-health readiness gate to every pod a binding
+  matches, and targets of an unattached target group stay `Target.NotInUse`,
+  so the gate never passes. Unwedge with `kubectl delete
+  targetgroupbinding`; the durable fix is to attach the listener rule before
+  the binding.
 author: Claude Code
-version: 1.1.0
-date: 2026-08-27
+version: 1.1.1
+date: 2026-12-31
 source: https://github.com/voitta-ai/skillz
 source_file: skills/targetgroupbinding-unattached-tg-readiness-wedge/SKILL.md
 ---
