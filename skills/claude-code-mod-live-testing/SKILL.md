@@ -35,7 +35,7 @@ permission prompts, restarts, reloads, and how the model reacts.
 
 `S` is `${CLAUDE_SKILL_DIR}/scripts`.
 
-1. **Fake the service.** Run `$S/fake_service.py PORT`. Set answers with
+1. **Fake the service.** Run `python3 "$S/fake_service.py" PORT`. Set answers with
    `POST /_reply/<path>` and read what the mod sent with `GET /_requests`. If
    the mod needs a conversation that grows, extend a copy of the script.
 2. **Redirect the calls.** Copy `$S/redirect-mod` and edit its two constants.
@@ -85,8 +85,11 @@ permission prompts, restarts, reloads, and how the model reacts.
 
 ## Verification
 
-- `/_requests` shows the mod's calls, so the redirect works and nothing reached
-  the real service.
+- `/_requests` shows the mod's calls to the redirected prefix. That proves the
+  redirect works for those calls, not that nothing else reached the real
+  service: the mod forwards every other URL unchanged. List every URL the mod
+  can call (search its code for `http`) and give each outside service its own
+  prefix in the redirect before you claim isolation.
 - For each claim there is a run where the debug log shows the condition, and a
   run with the fix removed that fails.
 
