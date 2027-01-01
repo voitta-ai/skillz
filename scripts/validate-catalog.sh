@@ -313,9 +313,9 @@ for p in catalog.get("plugins", []):
 # skills moved to skillz-memory - a quarter of the marketplace resolving to
 # nothing, with no error anywhere.
 #
-# Parsing them is the check. `source` must resolve to a real directory, and
-# every plugin dir on disk must be advertised (an unadvertised one is
-# uninstallable by name, the silent inverse of the same drift).
+# Parsing them is the check. A relative `source` must resolve to a real
+# directory, and every plugin dir on disk must be advertised (an unadvertised
+# one is uninstallable by name, the silent inverse of the same drift).
 plugin_dirs = set()
 plugins_root = os.path.join(root, "plugins")
 if os.path.isdir(plugins_root):
@@ -354,6 +354,27 @@ for rel, host_dir in (
         source = entry.get("source")
         if not ename or not source:
             errors.append(f"'{rel}' entry missing name/source: {entry}")
+            continue
+        # An object source is a plugin in another repo, such as voitta-ai/mods.
+        # There is no directory here to look at, so only its address is checked.
+        # https, because an `owner/repo` url fails from /plugin for users with
+        # no GitHub SSH key. Claude only, because build-codex-branch.py copies
+        # every plugin that the Codex marketplace lists out of this tree.
+        if isinstance(source, dict):
+            if host_dir == ".codex-plugin":
+                errors.append(
+                    f"'{rel}' entry '{ename}' points at another repo - the "
+                    f"codex branch build can only copy plugins from this one"
+                )
+            elif (
+                source.get("source") != "git-subdir"
+                or not str(source.get("url", "")).startswith("https://")
+                or not source.get("path")
+            ):
+                errors.append(
+                    f"'{rel}' entry '{ename}' needs a git-subdir source with "
+                    f"an https:// `url` and a `path`, not {source}"
+                )
             continue
         advertised.add(ename)
         src_dir = os.path.normpath(os.path.join(root, source.lstrip("./")))
