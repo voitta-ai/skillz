@@ -1,37 +1,26 @@
 ---
 name: macos-sandbox-exec-agent-command-confinement
 description: |
-  Confine shell commands an AI agent runs on macOS to one directory tree with
-  `sandbox-exec` (Seatbelt), for reads AND writes, with symlink escapes and
-  runtime-resolved paths caught in the kernel. Use when: (1) an agent's
-  "working directory" policy is only a cwd and you need a path an agent cannot
-  escape by `cat /abs/path`, `ln -s ~/.ssh link`, or `d=../x; cat $d/secret`;
-  (2) a textual path allow/deny guard is being called "not a sandbox" and you
-  want the real thing without Docker/VMs; (3) commands under the sandbox fail
-  with `shell-init: error retrieving current directory: getcwd`, `Operation
-  not permitted` on `~/.gitconfig`, or a write to `/tmp` is denied although
-  `/tmp` was allowed (realpath is `/private/tmp`); (4) deciding what under
-  `$HOME` a git/gh/node toolchain must still read; (5) auto-approving an
-  agent's in-tree writes and needing the containment that makes that sound;
-  (6) `git push` must work inside the sandbox but `~/.ssh` must not be
-  readable -- or `git ls-remote` hangs silently inside the profile (Homebrew's
-  `credential.helper osxkeychain` waiting on a keychain prompt); (7) a
-  `file-write*` regex deny protects files by name (`.git/config`, `hooks/`)
-  and an agent can install them anyway with `mv prebuilt_dir .git`;
-  (8) granting all of `/dev` lets a command write the operator's terminal
-  (`/dev/tty*`) or read an attached disk image (`/dev/disk*`), or an agent
-  renames one of the sandbox's own write roots (cwd, worktrees, a cache, the
-  temp dir) and recreates it as a symlink the next command follows out of the
-  tree.
-  Encodes the profile shape (allow-default + global write deny + read deny
-  under /Users, /Volumes and /dev + carve-outs), the ancestor
-  `file-read-metadata` rule that traversal needs, realpath everywhere,
-  per-tenant allowances, the unlink-deny that freezes a write root's own entry,
-  the fail-closed wrapper, the argv-in-logs trap, and the live tests that prove
-  it.
+  Confine shell commands an AI agent runs on macOS to one directory tree
+  with `sandbox-exec` (Seatbelt), for reads AND writes, with symlink escapes
+  and runtime-resolved paths caught in the kernel. Use when: (1) an agent's
+  "working directory" policy is only a cwd, and `cat /abs/path` or `ln -s
+  ~/.ssh link` escapes it; (2) a textual path guard is "not a sandbox" and
+  you want a real one without Docker/VMs; (3) sandboxed commands fail with
+  `shell-init: error retrieving current directory: getcwd`, `Operation not
+  permitted` on `~/.gitconfig`, or a denied write to an allowed `/tmp`; (4)
+  deciding what under `$HOME` a git/gh/node toolchain must still read; (5)
+  auto-approving an agent's in-tree writes; (6) `git push` must work while
+  `~/.ssh` stays unreadable, or `git ls-remote` hangs silently (osxkeychain
+  prompt); (7) files protected by name (`.git/config`, `hooks/`) can still
+  be installed with `mv prebuilt_dir .git`; (8) granting `/dev` exposes the
+  operator's terminal or a disk image, or an agent swaps a write root for a
+  symlink. Covers the profile shape, the ancestor `file-read-metadata` rule,
+  realpath everywhere, per-tenant allowances, the unlink-deny on write
+  roots, the fail-closed wrapper, the argv-in-logs trap, and live tests.
 author: Claude Code
-version: 1.3.0
-date: 2026-12-26
+version: 1.3.1
+date: 2026-12-31
 source: Built for voitta-ai/shmobster #116 (sandbox per Slack channel), verified live on Darwin 25 against a real git worktree.
 source_file: skills/macos-sandbox-exec-agent-command-confinement/SKILL.md
 ---

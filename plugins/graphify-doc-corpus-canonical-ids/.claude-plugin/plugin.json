@@ -1,7 +1,7 @@
 {
   "name": "graphify-doc-corpus-canonical-ids",
   "description": "/graphify on a document corpus about a fixed entity set: canonical shared node ids across parallel subagent chunks, CSV detect patch, Gemini stub-output gate, JSON-key prune, forced export.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": {
     "name": "voitta-ai"
   },
