@@ -673,6 +673,15 @@
       ]
     },
     {
+      "name": "shell-gate-tool-argument-misreads",
+      "path": "skills/shell-gate-tool-argument-misreads/SKILL.md",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "summary": "Audit a gate that allows or scopes an agent's gh, git, aws or npm commands by reading the subcommand and the target from the command's words. The tool's own option grammar (an option before the subcommand that takes the next word, bundled short flags, aws option prefixes, a target inside another option's value) makes another subcommand or target run. Four groups of shapes, proof with reads only, rules for the fix."
+    },
+    {
       "name": "session-transcript-mining",
       "path": "skills/session-transcript-mining/SKILL.md",
       "hosts": [
@@ -1815,6 +1824,7 @@
         "secretsmanager-prove-no-consumer-before-destroy",
         "session-transcript-mining",
         "shell-gate-differential-testing",
+        "shell-gate-tool-argument-misreads",
         "slack-agent-cannot-wake-itself",
         "slack-app-token-rotation",
         "slack-socket-mode-shared-app-token",
@@ -2639,6 +2649,19 @@
         "shell-gate-differential-testing"
       ],
       "summary": "Single-skill plugin: shell-gate-differential-testing."
+    },
+    {
+      "name": "shell-gate-tool-argument-misreads",
+      "claude_manifest": "plugins/shell-gate-tool-argument-misreads/.claude-plugin/plugin.json",
+      "codex_manifest": "plugins/shell-gate-tool-argument-misreads/.codex-plugin/plugin.json",
+      "hosts": [
+        "claude",
+        "codex"
+      ],
+      "skills": [
+        "shell-gate-tool-argument-misreads"
+      ],
+      "summary": "Single-skill plugin: shell-gate-tool-argument-misreads."
     },
     {
       "name": "session-transcript-mining",
