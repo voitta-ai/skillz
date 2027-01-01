@@ -1,0 +1,10 @@
+{
+  "name": "shell-gate-tool-argument-misreads",
+  "version": "1.0.0",
+  "description": "Audit a gate that reads a tool's subcommand and target from a shell command's words: gh, git, aws and npm option grammar that makes another subcommand or target run.",
+  "author": "voitta-ai",
+  "homepage": "https://github.com/voitta-ai/skillz",
+  "repository": "https://github.com/voitta-ai/skillz",
+  "license": "MIT",
+  "skills": "./skills/"
+}
