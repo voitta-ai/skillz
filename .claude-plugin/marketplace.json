@@ -712,6 +712,11 @@
       "description": "Audit a Claude Code setup and ask what to remove: with/without skill tests, usage counts from transcripts, tokens per request, orphaned processes, description length."
     },
     {
+      "name": "claude-code-mod-live-testing",
+      "source": "./plugins/claude-code-mod-live-testing/",
+      "description": "Test a Claude Code mod in real sessions against a fake version of its service: a small fake HTTP service and a mod that redirects the service's URLs to it."
+    },
+    {
       "name": "followups",
       "source": "./plugins/followups/",
       "description": "Keep dated follow-ups on this machine (\"when the silence ends, confirm the alert recovered\"). A launchd timer runs scripts/followups every 15 minutes with no model, and posts each item into one live Claude Code session's inbox when it is due. Ships the item format, claiming the receiving session, read-only handling of due items, an optional SessionStart hook, a self-check, and the move off the CronCreate loop of version 1."
