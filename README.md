@@ -385,6 +385,8 @@ environments and older Codex versions.
 | [`aws-iam-narrowing-prove-nothing-breaks` plugin](./plugins/aws-iam-narrowing-prove-nothing-breaks/) | plugin | Claude, Codex | Single-skill plugin: aws-iam-narrowing-prove-nothing-breaks |
 | [prompt-cache-first-call-miss](./skills/prompt-cache-first-call-miss/SKILL.md) | skill | Claude, Codex | Find and fix the prompt-cache miss on the first model call of every agent turn, which aggregate cache figures hide |
 | [`prompt-cache-first-call-miss` plugin](./plugins/prompt-cache-first-call-miss/) | plugin | Claude, Codex | Single-skill plugin: prompt-cache-first-call-miss |
+| [done](./skills/done/SKILL.md) | skill | Claude | End-of-session checklist run by /done: unfinished-work check, continue or handoff, one claudeception pass, close the session |
+| [`done` plugin](./plugins/done/) | plugin | Claude | Single-skill plugin: done |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries
