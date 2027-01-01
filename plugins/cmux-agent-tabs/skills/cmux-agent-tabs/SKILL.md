@@ -2,33 +2,25 @@
 name: cmux-agent-tabs
 description: |
   Make AI coding agents show up as watchable tabs/panes in cmux, and explain
-  why some do and some don't. Use when: (1) you spawned Claude Code agents
-  (teammates or Agent-tool subagents) but no cmux tabs appeared, even though
-  Codex subagents tab automatically; (2) you want every agent in a multi-agent
-  run to be a visible cmux surface you can watch; (3) you set
-  `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` and expected cmux splits but got
-  none; (4) you need to name/rename agent tabs consistently from the CLI. Key
-  fact: the bridge is the `cmux claude-teams` launch wrapper (it prepends a
-  private tmux shim to PATH); the env var alone is NOT enough. Codex tabs come
-  from `cmux codex-teams` / `cmux hooks setup codex`. Also covers the two other
-  causes of "no tabs": subagents spawned via the Agent tool never tab even under
-  `cmux claude-teams` (they surface in Claude Code's native agent list), and the
-  tmux shim can be on PATH while the `cmux` CLI itself is not installed. Also
-  use when: (5) `which tmux` returns a REAL tmux and teammates run but never
-  tab; (6) the shim resolves yet dies with `exec: cmux: not found`, which reads
-  as a tmux bug and is not one; (7) teammates spawned from a RESUMED pane start
-  an invisible real tmux server; (8) teammates run but never tab because
-  teammate mode resolved to `in-process` (the documented default); (9) you
-  need to tell a wedged transport apart from an agent that was never launched
-  at all; (10) teammates DID tab but every tab is
-  titled by agent type (`general-purpose`, `general-purpose`, ...) instead of
-  the name you gave it; (11) teammates stack vertically in one column and you
-  want to know whether cmux or Claude Code chose that; (12) `which tmux`
-  resolves to `.../cmux-cli-shims/<uuid>/tmux` and you are not sure that is
-  the shim.
+  why some do and some don't. Use when: (1) you spawned Claude Code
+  teammates or subagents and no cmux tabs appeared, although Codex ones tab
+  automatically; (2) you want every agent in a multi-agent run to be a
+  visible surface; (3) you set `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` and
+  got no splits; (4) you need to name or rename agent tabs from the CLI; (5)
+  `which tmux` returns a REAL tmux, or `.../cmux-cli-shims/<uuid>/tmux` and
+  you are not sure that is the shim; (6) the shim dies with `exec: cmux: not
+  found`; (7) teammates spawned from a RESUMED pane start an invisible tmux
+  server; (8) teammate mode resolved to `in-process` (the default); (9) you
+  must tell a wedged transport from an agent that was never launched; (10)
+  every tab is titled by agent type (`general-purpose`) instead of its name;
+  (11) teammates stack in one column and you want to know who chose that.
+  Key fact: the bridge is the `cmux claude-teams` launch wrapper, which puts
+  a tmux shim on PATH; the env var alone is NOT enough, and Agent-tool
+  subagents never tab. Codex tabs come from `cmux codex-teams` / `cmux hooks
+  setup codex`.
 author: Claude Code
-version: 1.4.1
-date: 2026-10-09
+version: 1.4.2
+date: 2026-12-31
 source: https://github.com/voitta-ai/skillz
 source_file: skills/cmux-agent-tabs/SKILL.md
 ---

@@ -1,31 +1,27 @@
 ---
 name: grafana-alert-rule-arming-preflight
 description: |
-  Dry-run a Grafana unified-alerting rule's full query -> reduce -> threshold pipeline through
-  the alerting evaluator BEFORE arming it, so a rule that fires on its first evaluation is caught
-  in review instead of in Slack or PagerDuty. Use when: (1) you are about to create, port, re-home
-  or un-gate Grafana alert rules (terraform grafana_rule_group, provisioning API, UI), especially
-  rules ported from CloudWatch alarms; (2) a rule fires continuously although the metric is quiet,
-  its state history reads `B=NaN, C=NaN`, the rules API shows value `NaN`, or the notification
-  prints `Value: [no value]`; (3) a sparse counter (published only when non-zero) sits behind a
-  `reduce last`/`max`/`mean`; (4) someone asks whether reduce mode dropNN or replaceNN fixes an
-  empty series. Covers POST /api/v1/eval and /api/ds/query dry runs, the measured reducer table
-  (strict and dropNN stay NaN on an empty labelled frame, replaceNN and sum give 0), the
-  no_data_state trap (KeepLast fires new rules), explicit rule uids, and post-apply verification.
-  Also: (5) CloudWatch math naming another query's `id` fails in /api/v1/eval ("ValidationError:
-  Error in expression ... ID") though /api/ds/query accepts it, (6) Metrics Insights queries 500
-  (plugin.downstreamError) on the AMG CloudWatch data source, (7) a SEARCH matching nothing may be
-  a field-less frame (NoData) or, inside a code-mode math expression, a 0-point frame (NaN), so
-  probe it, (8) you need NaN semantics of Grafana math (NaN > 0 = NaN).
-  (9) a rule-group write fails with `PutAlertRuleGroup (status 500): {}` on Amazon Managed
-  Grafana -- a client uid on a NEW rule, or a `__dashboardUid__` annotation without
-  `__panelId__`; section 7 has the measured 400/500/200 matrix and how to read the real error.
-  (10) a create_before_destroy group move fails with `403 putAlertRuleGroupForbidden {}` after
-  about 2 minutes of provider retries -- the workspace alert-rule quota (AMG: 100, not adjustable)
-  cannot hold both copies; check GET /api/org/quotas and see section 8 fact 4.
+  Dry-run a Grafana unified-alerting rule's query -> reduce -> threshold
+  pipeline through the alerting evaluator BEFORE arming it, so a rule that
+  fires on its first evaluation is caught in review. Use when: (1) you
+  create, port, re-home or un-gate Grafana alert rules (terraform
+  grafana_rule_group, provisioning API, UI), especially ones ported from
+  CloudWatch; (2) a rule fires although the metric is quiet, or shows
+  `B=NaN, C=NaN`, a rules-API value of `NaN`, or `Value: [no value]`; (3) a sparse counter sits behind
+  `reduce last`/`max`/`mean`, or someone asks whether dropNN or replaceNN
+  fixes an empty series; (4) CloudWatch math fails in /api/v1/eval
+  ("ValidationError: Error in expression") though /api/ds/query accepts it;
+  (5) Metrics Insights queries 500 (plugin.downstreamError) on AMG; (6) a
+  SEARCH matches nothing and may give NoData or NaN; (7) a rule-group write
+  fails with `PutAlertRuleGroup (status 500): {}` on Amazon Managed Grafana;
+  (8) a create_before_destroy group move fails with `403
+  putAlertRuleGroupForbidden {}` (alert-rule quota). Covers the dry-run
+  calls, the measured reducer table, NaN semantics, the no_data_state trap
+  (KeepLast fires new rules), explicit rule uids, the 400/500/200 matrix,
+  and post-apply verification.
 author: Claude Code
-version: 1.5.0
-date: 2026-10-01
+version: 1.5.1
+date: 2026-12-31
 ---
 
 # Grafana alert rule arming preflight

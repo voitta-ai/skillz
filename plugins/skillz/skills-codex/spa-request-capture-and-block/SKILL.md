@@ -1,32 +1,26 @@
 ---
 name: spa-request-capture-and-block
 description: |
-  Capture the exact outbound request body a single-page app sends, and stop it
-  before it reaches the server. Use when: (1) you need the real JSON payload of
-  an action (export, purchase, submit) to compare against an expected fix,
-  (2) triggering the action for real would cost money, credits, or create a
-  record you cannot undo, (3) a fetch-only interceptor "did not fire" and the
-  request went out anyway, (4) you must prove which of two endpoints an action
-  actually posts to, (5) you are verifying a frontend fix by observing behaviour
-  rather than reading the bundle, (6) the harness is installed but captures
-  nothing on an Angular/zone.js app — prototype patches are bypassed and you
-  need the constructor-level swap plus a pre-flight proof before any risky
-  click, (7) you must prove a submission actually created something, not just
-  that a request left the browser, (8) the same button with a different mode
-  (leads vs accounts, person vs company) posts to a DIFFERENT service and your
-  matcher only covered the one you tested — a real submission slipped through,
-  (9) you widened the matcher to be safe and it started blocking the app's own
-  read traffic, including your own lookups. Covers patching window.fetch AND
-  XMLHttpRequest together (the XHR half is the one usually missed), the
-  constructor swap and the zone-symbol patch for zone.js apps, scoping the
-  block by HTTP METHOD so a wide URL matcher stays safe, enumerating every
-  commit endpoint the action can use, a pre-flight that proves the block
-  against the real endpoint shape with a positive control, recording
-  responses, and disarming afterwards — including why a hash-route
-  navigation does not remove the patch.
+  Capture the exact outbound request body a single-page app sends, and stop
+  it before it reaches the server. Use when: (1) you need the real JSON
+  payload of an action (export, purchase, submit) to compare against an
+  expected fix, (2) triggering the action for real would cost money or
+  create a record you cannot undo, (3) a fetch-only interceptor "did not
+  fire" and the request went out anyway, (4) you must prove which of two
+  endpoints an action posts to, (5) you verify a frontend fix by behaviour
+  rather than by reading the bundle, (6) the harness captures nothing on an
+  Angular/zone.js app, (7) you must prove a submission created something,
+  not just that a request left, (8) the same button in another mode posts to
+  a DIFFERENT service and a real submission slipped through, (9) a widened
+  matcher blocks the app's own read traffic. Covers patching window.fetch
+  AND XMLHttpRequest together, the constructor swap and zone-symbol patch
+  for zone.js apps, scoping the block by HTTP METHOD, enumerating every
+  commit endpoint, a pre-flight that proves the block with a positive
+  control before any risky click, recording responses, and disarming
+  afterwards (a hash-route navigation does not remove the patch).
 author: Claude Code
-version: 1.2.1
-date: 2026-09-14
+version: 1.2.2
+date: 2026-12-31
 ---
 
 # Capture and block a SPA's outbound request
