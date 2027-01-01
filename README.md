@@ -387,6 +387,8 @@ environments and older Codex versions.
 | [`aws-iam-narrowing-prove-nothing-breaks` plugin](./plugins/aws-iam-narrowing-prove-nothing-breaks/) | plugin | Claude, Codex | Single-skill plugin: aws-iam-narrowing-prove-nothing-breaks |
 | [prompt-cache-first-call-miss](./skills/prompt-cache-first-call-miss/SKILL.md) | skill | Claude, Codex | Find and fix the prompt-cache miss on the first model call of every agent turn, which aggregate cache figures hide |
 | [`prompt-cache-first-call-miss` plugin](./plugins/prompt-cache-first-call-miss/) | plugin | Claude, Codex | Single-skill plugin: prompt-cache-first-call-miss |
+| [fresh-install-rehearsal-on-own-machine](./skills/fresh-install-rehearsal-on-own-machine/SKILL.md) | skill | Claude, Codex | Rehearse a documented fresh install on the maintainer's own Mac as if it were another person's, without touching the live install: an empty environment with a scratch HOME and the system PATH, clones without credentials, the stock python3 against a hashed lock file, a stand-in for launchctl, a start-up probe that counts the stops at unset variables, and a tree kept out of temp directories when the project confines writes. |
+| [`fresh-install-rehearsal-on-own-machine` plugin](./plugins/fresh-install-rehearsal-on-own-machine/) | plugin | Claude, Codex | Single-skill plugin: fresh-install-rehearsal-on-own-machine |
 
 Machine-readable index: [`catalog.json`](./catalog.json). The
 installer and validation script both read from it, so new entries
