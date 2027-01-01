@@ -1,29 +1,27 @@
 ---
 name: graphify-doc-corpus-canonical-ids
 description: |
-  Run /graphify on a document-heavy corpus (markdown reports, CSV data, JSON scan
-  fragments) that is ABOUT a fixed set of real-world entities (services, systems,
-  investigation objectives, technologies) without the graph fragmenting into
-  per-file ghost duplicates. Use when: (1) graphify detect reports fewer files than
-  the folder holds and the missing ones are .csv (graphifyy 0.8.x has no CSV
-  support -- silently skipped, same failure class as .tf), (2) the Gemini backend
-  returns ~0.5 nodes per file with filename-stub labels on a markdown corpus
-  (failed_chunks=0, stub ratio > 0.5, most files produce nothing) and you fall back
-  to Claude subagents, (3) the same service or concept appears in many files, so the
-  skill's {parent_dir}_{stem}_{entity} id rule would mint one node per file per
-  concept and fan-in questions ("who calls X") come back empty, (4) after merging,
-  clustering yields dozens of 7-node communities made of JSON keys (repo, language,
-  outbound_calls, notes) from data .json files, (5) the rebuild after pruning
-  prints "WARNING: new graph has N nodes but existing graph.json has M. Refusing to
-  overwrite" (export.to_json needs force=True), (6) you are about to run a
-  semantic-id remap script written for code corpora on subagent output that used
-  canonical concept ids -- do not, its fallback rewrites them to per-file ids.
-  Covers the canonical shared-id prompt addendum, directory-grouped chunking with
-  paired files, a validate+merge script with dangling-edge and AST-overlap checks,
-  alias-merge of coined id variants, JSON-key pruning, and the forced export.
+  Run /graphify on a document-heavy corpus (markdown reports, CSV data, JSON
+  scan fragments) that is ABOUT a fixed set of real-world entities
+  (services, systems, objectives, technologies) without the graph
+  fragmenting into per-file ghost duplicates. Use when: (1) graphify detect
+  reports fewer files than the folder holds and the missing ones are .csv
+  (graphifyy 0.8.x skips them silently), (2) the Gemini backend returns ~0.5
+  nodes per file with filename-stub labels on markdown (failed_chunks=0,
+  stub ratio > 0.5) and you fall back to
+  Claude subagents, (3) the same service appears in many files, so the
+  {parent_dir}_{stem}_{entity} id rule mints one node per file and "who
+  calls X" comes back empty, (4) clustering yields dozens of 7-node
+  communities made of JSON keys (repo, language, notes), (5) the rebuild
+  after pruning prints "WARNING: new graph has N nodes but existing
+  graph.json has M. Refusing to overwrite", (6) you are about to run a
+  semantic-id remap script written for code corpora on output with canonical
+  ids: do not. Covers the shared-id prompt addendum, directory-grouped
+  chunking, a validate+merge script with dangling-edge and AST-overlap
+  checks, alias merging, JSON-key pruning, and the forced export.
 author: Claude Code
-version: 1.0.0
-date: 2026-09-10
+version: 1.0.1
+date: 2026-12-31
 ---
 
 # graphify on a document corpus: canonical shared ids across subagent chunks

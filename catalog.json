@@ -1324,6 +1324,34 @@
       "summary": "Find which deploy change made a rare per-pod error start, or become more frequent, on Kubernetes: compute the error's rate per ReplicaSet against an exposure count (scrapes, requests), then diff the ReplicaSet pod templates. Use when: (1) a rare WARN or exception \"came up recently\" and the new image is the default suspect; (2) Prometheus `up=0` / failed scrapes must be split into pod startup/shutdown noise and steady-state failures; (3) you have a handful of events and must judge whether a before/after difference is real."
     },
     {
+      "name": "setup-audit",
+      "path": "skills/setup-audit/SKILL.md",
+      "files": [
+        "scripts/footprint.py",
+        "scripts/orphans.py",
+        "scripts/skill_ab_test.py",
+        "scripts/usage.py"
+      ],
+      "hosts": [
+        "claude"
+      ],
+      "summary": "Audit a Claude Code setup (skills, base prompt, hooks, plugins, MCP servers, leftover processes, idle repositories): measure first, then put each removal to the user as a question. Ships a with/without test of skills, usage counts from transcripts, tokens per request, orphaned-process and description-length checks."
+    },
+    {
+      "name": "claude-code-mod-live-testing",
+      "path": "skills/claude-code-mod-live-testing/SKILL.md",
+      "files": [
+        "scripts/fake_service.py",
+        "scripts/redirect-mod/.claude-plugin/plugin.json",
+        "scripts/redirect-mod/hooks/hooks.json",
+        "scripts/redirect-mod/hooks/register.js"
+      ],
+      "hosts": [
+        "claude"
+      ],
+      "summary": "Test a Claude Code mod (a plugin with a hooks module) in real sessions against a fake version of the service it talks to: for behaviour that depends on turns, permissions, restarts, reloads or the model, when claude plugin test passes but a real session misbehaves, when test sessions disturb each other, and to show that code, not the model, enforces a rule. Ships a fake HTTP service and a mod that redirects the service's URLs to it."
+    },
+    {
       "name": "followups",
       "path": "skills/followups/SKILL.md",
       "files": [
@@ -1860,6 +1888,8 @@
         "sensitive-terms-wordlist-suggest",
         "rare-error-onset-replicaset-attribution",
         "followups",
+        "claude-code-mod-live-testing",
+        "setup-audit",
         "zone-topology-spread-cannot-move-packed-pods",
         "agent-doc-drift-audit",
         "helm-chart-repo-migration-parity",
@@ -3715,6 +3745,28 @@
         "rare-error-onset-replicaset-attribution"
       ],
       "summary": "Single-skill plugin: rare-error-onset-replicaset-attribution."
+    },
+    {
+      "name": "setup-audit",
+      "claude_manifest": "plugins/setup-audit/.claude-plugin/plugin.json",
+      "hosts": [
+        "claude"
+      ],
+      "skills": [
+        "setup-audit"
+      ],
+      "summary": "Single-skill plugin: setup-audit."
+    },
+    {
+      "name": "claude-code-mod-live-testing",
+      "claude_manifest": "plugins/claude-code-mod-live-testing/.claude-plugin/plugin.json",
+      "hosts": [
+        "claude"
+      ],
+      "skills": [
+        "claude-code-mod-live-testing"
+      ],
+      "summary": "Single-skill plugin: claude-code-mod-live-testing."
     },
     {
       "name": "followups",

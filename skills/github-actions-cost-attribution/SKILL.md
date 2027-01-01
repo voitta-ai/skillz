@@ -10,13 +10,15 @@ description: |
   not an admin, (3) `GET /repos/{o}/{r}/actions/runs/{id}/timing` returns
   `billable.total_ms: 0` (deprecated field - it answers 0 when it means "I
   cannot"), (4) jobs fail in ~4s with no steps and the annotation "The job
-  was not started because an Actions budget is preventing further use",
+  was not started because an Actions budget is preventing further use" or
+  "recent account payments have failed or your spending limit needs to be
+  increased",
   (5) you are evaluating CI savings proposals (drop branch-push triggers,
   skip the re-run on the default branch, gate docker builds, path/diff
   gating, consolidate small jobs) and want measured savings, not guesses.
 author: Claude Code
-version: 1.0.0
-date: 2026-09-25
+version: 1.1.0
+date: 2026-12-31
 source: https://github.com/voitta-ai/skillz
 source_file: skills/github-actions-cost-attribution/SKILL.md
 ---
@@ -64,7 +66,11 @@ run it from a scratch directory, it writes JSON caches to the cwd).
      ~4 s, annotation (via `GET /repos/{o}/{r}/check-runs/{job_id}/annotations`)
      "The job was not started because an Actions budget is preventing
      further use." Grouping these by hour also dates exactly when the cap
-     tripped;
+     tripped. A second wording, "The job was not started because recent
+     account payments have failed or your spending limit needs to be
+     increased", has the same shape: no steps and no runner. It can mean a
+     failed payment rather than high usage, so ask the billing admin which
+     one it is before looking for savings;
    - self-hosted runners (`runner_group_name` other than "GitHub Actions").
 4. **Price by label** (arm64 vs x64 2-core; larger runners have their own
    SKUs) at list rates, then aggregate (`gha_cost.py report ...`): by day,
@@ -115,6 +121,17 @@ run it from a scratch directory, it writes JSON caches to the cwd).
   `pytest --durations=0`: in one suite 84k of the duration entries were
   < 5 ms (the "thousands of parametrized tests" were cheap) and the time
   sat in a few dozen whole-repo scan tests.
+
+## When jobs are refused and work cannot wait
+
+Only a billing admin can lift the refusal. Until then, a self-hosted runner
+keeps a private repo working: its jobs do not use GitHub-hosted minutes. Change
+`runs-on` for the jobs that matter and leave the rest. Move only jobs that run
+reviewed code from protected branches, never jobs triggered by pull requests
+from forks, in a public or a private repo: that code would run on your machine.
+Prefer an ephemeral runner that is used for one job and then discarded, limited
+to the approved workflows through a runner group. Never attach a runner to a
+public repo.
 
 ## Verification
 

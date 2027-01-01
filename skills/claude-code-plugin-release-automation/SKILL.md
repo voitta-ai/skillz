@@ -3,37 +3,24 @@ name: claude-code-plugin-release-automation
 description: |
   Make a Claude Code / Codex plugin repo tag itself and publish release
   notes from its manifest version, and make the version bump non-optional.
-  Use when: (1) the repo has merges piling up with no tags, no GitHub
-  releases, or tags that exist but have no release attached, (2) a
-  CONTRIBUTING/CLAUDE.md rule says "bump the version on every shipping
-  merge" and nothing enforces it, (3) you are hand-running `git tag -a
-  vX.Y.Z <squash-sha> && git push origin vX.Y.Z` after every merge,
-  (4) you are about to add a CHANGELOG.md to a repo whose PR titles
-  already say what changed, (5) users report `claude plugin update` says
-  "up to date" while master has moved, and you want CI to catch the
-  missing bump instead of users catching it months later, (6) you need the
-  tag to land on the squash commit in a squash-merge repo, (7) two PRs
-  merged minutes apart and the second one's release never appeared even
-  though every check is green, (8) the repo ships several plugins that
-  install separately and no bundle, so no single manifest can anchor a
-  release. Covers the two-job workflow (PR-side bump
-  gate + push-side tag-and-release), `paths-ignore` as the docs-only
-  exemption, why the gate must NOT be a required status check, idempotence
-  for re-runs and the same-version concurrent-merge gap it leaves (the
-  second tag-and-release run reports success while creating nothing -
-  verify the tag's tree, then ship a bump-only PR), queueing several
-  bumping PRs against the gate (rebase + re-bump; a green gate goes stale
-  because base-branch movement does not re-trigger PR CI), and the
-  multi-plugin case where per-plugin versions are separate cache keys the
-  gate cannot see, and the no-bundle case: one release stream per plugin
-  (`<plugin>--v<version>` tags, the convention `claude plugin tag` uses,
-  a per-plugin bump gate, `--notes-start-tag`), plus
-  `claude plugin validate --strict` as a CI step.
-  Pairs with claude-code-plugin-update-flow, which explains why the version
-  is load-bearing in the first place.
+  Use when: (1) merges pile up with no tags or GitHub releases, or tags have
+  no release attached, (2) a rule says "bump the version on every shipping
+  merge" and nothing enforces it, (3) you run `git tag -a vX.Y.Z` and push
+  it by hand after every merge, (4) you are about to add a CHANGELOG.md
+  although the PR titles already say what changed, (5) `claude plugin
+  update` says "up to date" while master has moved, (6) the tag must land on
+  the squash commit, (7) two PRs merged minutes apart and the second release
+  never appeared although every check is green, (8) the repo ships several
+  plugins, with or without a bundle, so one manifest cannot anchor a
+  release. Covers the two-job workflow (PR bump gate, push-side tag and
+  release), the docs-only exemption, why the gate must NOT be a required
+  status check, the same-version concurrent-merge gap, queueing several
+  bumping PRs, per-plugin versions and release streams
+  (`<plugin>--v<version>`), and `claude plugin validate --strict` in CI.
+  Pairs with claude-code-plugin-update-flow.
 author: Claude Code
-version: 1.5.0
-date: 2026-10-09
+version: 1.5.1
+date: 2026-12-31
 ---
 
 # Claude Code plugin repos: automatic tags and release notes

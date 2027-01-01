@@ -4,7 +4,8 @@ set -euo pipefail
 # Validate the skillz catalog:
 # 1. Every skill referenced in catalog.json has a SKILL.md at its declared path.
 # 2. Every SKILL.md begins with a YAML frontmatter block containing `name:`
-#    and `description:`.
+#    and `description:`, and the description fits Claude Code's 1,536-character
+#    listing limit.
 # 3. Every skill directory on disk is declared in catalog.json (the reverse of
 #    check 1 - an undeclared dir is invisible to install.sh, the bundle
 #    plugin, and the README, so it ships as a silent no-op).
@@ -68,6 +69,13 @@ for s in skills:
         errors.append(f"skill '{name}' frontmatter missing `name:`")
     if not re.search(r"(?m)^description\s*:", fm):
         errors.append(f"skill '{name}' frontmatter missing `description:`")
+    # Claude Code cuts description + when_to_use at 1,536 characters in the
+    # skill listing, so triggers after that point are never seen.
+    listed = " ".join(
+        " ".join(v.split()).lstrip("|>+- ")
+        for v in re.findall(r"""(?ms)^["']?(?:description|when_to_use)["']?\s*:(.*?)(?=^["']?[\w-]+["']?\s*:|\Z)""", fm))
+    if len(listed) > 1536:
+        errors.append(f"skill '{name}' description is {len(listed)} characters; the limit is 1536")
 
 skill_hosts = {s.get("name"): s.get("hosts", []) for s in skills}
 
