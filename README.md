@@ -228,6 +228,8 @@ environments and older Codex versions.
 | [`sensitive-terms-wordlist-suggest` plugin](./plugins/sensitive-terms-wordlist-suggest/) | plugin | Claude, Codex | Single-skill plugin: sensitive-terms-wordlist-suggest |
 | [`session-transcript-mining` plugin](./plugins/session-transcript-mining/) | plugin | Claude, Codex | Single-skill plugin: session-transcript-mining |
 | [`shell-gate-differential-testing` plugin](./plugins/shell-gate-differential-testing/) | plugin | Claude, Codex | Single-skill plugin: shell-gate-differential-testing |
+| [shell-gate-tool-argument-misreads](./skills/shell-gate-tool-argument-misreads/SKILL.md) | skill | Claude, Codex | Audit a shell command gate that reads a tool's subcommand and target from the command's words: gh, git, aws and npm option grammar that makes another subcommand or target run, proof with reads only, rules for the fix |
+| [`shell-gate-tool-argument-misreads` plugin](./plugins/shell-gate-tool-argument-misreads/) | plugin | Claude, Codex | Single-skill plugin: shell-gate-tool-argument-misreads |
 | [slack-agent-cannot-wake-itself](./skills/slack-agent-cannot-wake-itself/SKILL.md) | skill | Claude, Codex | A Slack agent never answers a message posted by its own app (no app_mention), so its bot token or its app's webhook cannot wake it or carry a human's authority; check the posting identity and post as the human (xoxc) or hand them the text. |
 | [`slack-agent-cannot-wake-itself` plugin](./plugins/slack-agent-cannot-wake-itself/) | plugin | Claude, Codex | Single-skill plugin: slack-agent-cannot-wake-itself |
 | [slack-app-token-rotation](./skills/slack-app-token-rotation/SKILL.md) | skill | Claude, Codex | Actually rotate a leaked Slack bot or app-level token: |
