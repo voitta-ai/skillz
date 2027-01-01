@@ -17,6 +17,33 @@
       "description": "Bundle: every skill in the catalog except hooked-plugin skills (see catalog.json)."
     },
     {
+      "name": "cw-chart",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/voitta-ai/mods.git",
+        "path": "cw-chart"
+      },
+      "description": "Mod from voitta-ai/mods: opens a CloudWatch metric widget as a live chart pane with range, pan, refresh and click-to-ask."
+    },
+    {
+      "name": "image-mirror",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/voitta-ai/mods.git",
+        "path": "image-mirror"
+      },
+      "description": "Mod from voitta-ai/mods: draws each PNG that Claude reads inline in the terminal transcript, under its Read row."
+    },
+    {
+      "name": "issue-links",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/voitta-ai/mods.git",
+        "path": "issue-links"
+      },
+      "description": "Mod from voitta-ai/mods: links #123 and PROJ-123 in Claude's replies to the PR, issue or Jira ticket that the session has shown, and in cmux opens the folders and files that a reply names."
+    },
+    {
       "name": "agent-credential-leak-surfaces",
       "source": "./plugins/agent-credential-leak-surfaces/",
       "description": "Find and clean the six local surfaces where a coding agent accumulates copies of your secrets (git remote URLs, memory stores, file-history snapshots, tool config literals, permission allowlists, tool-output caches). Covers why prefix-grep gives false confidence and why keyword-adjacency redaction loses to prose."

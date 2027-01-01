@@ -8,6 +8,10 @@ symlinks back to the canonical `skills/<name>/`. A legacy
 `install.sh` script remains available as a fallback for sandboxed
 environments and older Codex versions.
 
+The Claude Code marketplace also lists the mods from
+[voitta-ai/mods](https://github.com/voitta-ai/mods); see
+[Mods](#mods-claude-only).
+
 ## Table of contents
 
 - [Catalog](#catalog)
@@ -29,6 +33,7 @@ environments and older Codex versions.
   - [codex-continuous-learning](#codex-continuous-learning-codex-only)
   - [tamarian](#tamarian-claude-only)
   - [roast](#roast-claude-only)
+  - [Mods](#mods-claude-only)
 - [Validation](#validation)
   - [Rebasing a stale skill branch](#rebasing-a-stale-skill-branch)
 - [Related code-review approaches](#related-code-review-approaches)
@@ -1284,6 +1289,33 @@ the masking, and the measurements behind the guards are in
 /plugin marketplace update skillz
 /plugin install roast@skillz
 ```
+
+### Mods (Claude only)
+
+A mod is a plugin whose hooks run inside Claude Code and draw in the
+session. The code and the releases of our mods stay in
+[voitta-ai/mods](https://github.com/voitta-ai/mods). This marketplace
+only points at them, so a new version of a mod reaches you on the next
+plugin update, without a skillz release.
+
+| Mod | What it does |
+|---|---|
+| `cw-chart` | Opens a CloudWatch metric widget as a live chart pane. |
+| `image-mirror` | Draws each PNG that Claude reads inline in the transcript. |
+| `issue-links` | Turns `#123` and `PROJ-123` in Claude's replies into links. In cmux, it also opens the folders and files that a reply names. |
+
+```text
+/plugin marketplace update skillz
+/plugin install issue-links@skillz
+```
+
+The [mods README](https://github.com/voitta-ai/mods#requirements) says
+what each mod needs. If you already installed a mod from the `mods`
+marketplace, keep that copy. With both installed, Claude Code
+[runs only one of them](https://code.claude.com/docs/en/plugins/loading#hooks-when-two-enabled-plugins-share-a-name).
+
+Mods run only in Claude Code, so they are not in `catalog.json` or in the
+Codex marketplace.
 
 ## Validation
 
